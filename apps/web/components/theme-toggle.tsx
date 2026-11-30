@@ -57,9 +57,9 @@ export function ThemeToggle({ onDark = false, className }: { onDark?: boolean; c
         <svg strokeWidth="0" stroke="currentColor" fill="currentColor" viewBox="0 0 18 18" height="18" width="18" aria-hidden>
           <mask id={mask}>
             <rect fill="white" height="18" width="18" />
-            <rect fill="black" style={{ rotate: "30deg" }} height="16" width="4.1" y="-5" x="9.807" className={s.line} />
+            <rect fill="black" height="16" width="4.1" y="-5" x="9.807" className={s.line} />
           </mask>
-          <rect style={{ rotate: "30deg" }} height="13" width="1.3" y="-3.3" x="11.3" className={s.line} />
+          <rect height="13" width="1.3" y="-3.3" x="11.3" className={s.line} />
           <g mask={`url(#${mask})`}>
             <circle style={trace("5.76px", "-.1s")} fill="none" strokeWidth=".1" r="2.95" cy="9" cx="3.24" className={s.ballTrace} />
             <circle style={trace("3px", ".02s")} fill="none" strokeWidth=".2" r="2.9" cy="9" cx="6" className={s.ballTrace} />
