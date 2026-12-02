@@ -139,7 +139,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {o.items.map((it) => (
             <li key={it.id} className="grid gap-4 p-4 sm:grid-cols-[180px_1fr] sm:p-5">
               <div className="flex items-center justify-center rounded-xl bg-surface-2/60 p-2">
-                <ShutterSketch item={it} size={120} />
+                <ShutterSketch item={it} scale={0.5} />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
