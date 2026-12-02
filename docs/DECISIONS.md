@@ -29,6 +29,8 @@ The OMS was built before every question to the client was answered. Where an ans
 | Item quantity | "No. of shutters" |
 | Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
 | Order value in reports | Before GST, cancelled orders excluded |
+| DWG drawing shape | Follows the workbook's macros (handle bar, hinge circles, divider offsets, labels, one box per sliding shutter) with one change the user asked for: the box takes the item's real W:H shape instead of the workbook's fixed boxes. Longest side 300 pt (profile) or 200 pt (sliding box), each side at least 60 pt |
+| Live view in the order form | The DWG layout in colour (same box, handle bar, hinges and dividers), so the two always match. Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print |
 
 ## Pricing
 
