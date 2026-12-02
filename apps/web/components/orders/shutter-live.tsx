@@ -95,9 +95,9 @@ function MetalGradients({ id, ramp }: { id: string; ramp: Ramp }) {
   );
 }
 
-/** The inside of the cabinet: back panel, side shading and two shelves, lit from above. */
+/** The inside of the cabinet: back panel and side shading, lit from above. No shelves, so the only
+ *  lines seen through the glass are the item's own dividers. */
 function Interior({ id, W, H }: { id: string; W: number; H: number }) {
-  const shelf = Math.max(1.5, H * 0.012);
   return (
     <g>
       <defs>
@@ -113,12 +113,6 @@ function Interior({ id, W, H }: { id: string; W: number; H: number }) {
         </linearGradient>
       </defs>
       <rect width={W} height={H} fill={`url(#${id}-back)`} />
-      {[0.34, 0.67].map((f) => (
-        <g key={f}>
-          <rect y={H * f} width={W} height={shelf} fill="#f7efe3" />
-          <rect y={H * f + shelf} width={W} height={shelf * 2.5} fill="#000" opacity={0.12} />
-        </g>
-      ))}
       <rect width={W} height={H} fill={`url(#${id}-side)`} />
     </g>
   );
