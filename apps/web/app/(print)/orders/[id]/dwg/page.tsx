@@ -134,7 +134,7 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
                 <span>{it.orderType}</span>
               </p>
               <div className="flex justify-center text-black">
-                <ShutterSketch item={it} size={140} className="text-black" />
+                <ShutterSketch item={it} scale={0.55} />
               </div>
               <figcaption className="mt-2 space-y-0.5 text-[11.5px] leading-snug">
                 <p>
