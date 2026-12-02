@@ -17,6 +17,7 @@ import { api, ApiFailure } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Field, Input, Select } from "../ui";
+import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
 
 type VendorOption = { id: string; code: string; firmName: string; isWalkIn: boolean; pricingModel: string };
@@ -375,6 +376,9 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
                   )}
                 </div>
               </fieldset>
+              {Number(it.widthMm) > 0 && Number(it.heightMm) > 0 && ot && (
+                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: Number(it.widthMm), heightMm: Number(it.heightMm), handlePosition: it.handlePosition, handleType: it.handleType, handleColour: it.handleColour, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1 }} />
+              )}
             </Card>
           );
         })}

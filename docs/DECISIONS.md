@@ -29,6 +29,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Item quantity | "No. of shutters" |
 | Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
 | Order value in reports | Before GST, cancelled orders excluded |
+| Live view in the order form | A coloured picture of each item at its real W × H, as an aid only (the DWG is the shop drawing). Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print. Sliding "1 Handle" puts a handle on the end panel at the handle side, "2 Handle" on both end panels |
 
 ## Pricing
 
