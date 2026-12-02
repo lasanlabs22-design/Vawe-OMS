@@ -90,8 +90,10 @@ function Lines({ lines }: { lines: Line[] }) {
   );
 }
 
-/** One item's drawing. `scale` is px per Excel point. */
-export function ShutterSketch({ item, scale = 0.6, className = "" }: { item: SketchItem; scale?: number; className?: string }) {
+/** One item's drawing. `scale` is px per Excel point; `fill` instead grows it to fill its container, keeping its shape. */
+export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" }: { item: SketchItem; scale?: number; fill?: boolean; className?: string }) {
+  const sized = (VW: number, VH: number) =>
+    fill ? { width: "100%", height: "100%", className: `h-full w-full ${className}` } : { width: VW * scale, height: VH * scale, className: `h-auto max-w-full ${className}` };
   if (item.family === "sliding") {
     // NPSDrawRectangle, once per shutter.
     const count = Math.max(1, item.quantity || 1);
@@ -100,7 +102,7 @@ export function ShutterSketch({ item, scale = 0.6, className = "" }: { item: Ske
     const VW = PAD * 2 + perRow * 200 + (perRow - 1) * GAP;
     const VH = PAD * 2 + rows * 200 + (rows - 1) * GAP;
     return (
-      <svg viewBox={`0 0 ${VW} ${VH}`} width={VW * scale} height={VH * scale} className={`h-auto max-w-full ${className}`} role="img" aria-label={`${count} shutter${count === 1 ? "" : "s"}, W ${item.widthMm} by H ${item.heightMm} mm, ${item.divider}`}>
+      <svg viewBox={`0 0 ${VW} ${VH}`} {...sized(VW, VH)} role="img" aria-label={`${count} shutter${count === 1 ? "" : "s"}, W ${item.widthMm} by H ${item.heightMm} mm, ${item.divider}`}>
         <rect width={VW} height={VH} fill={PAPER} />
         {Array.from({ length: count }, (_, i) => {
           const x = PAD + (i % 3) * (200 + GAP);
@@ -154,7 +156,7 @@ export function ShutterSketch({ item, scale = 0.6, className = "" }: { item: Ske
   const VW = w + PAD * 2;
   const VH = h + PAD * 2;
   return (
-    <svg viewBox={`0 0 ${VW} ${VH}`} width={VW * scale} height={VH * scale} className={`h-auto max-w-full ${className}`} role="img" aria-label={`Shutter W ${item.widthMm} by H ${item.heightMm} mm, handle ${item.handlePosition}, ${n} hinge holes, ${item.divider}`}>
+    <svg viewBox={`0 0 ${VW} ${VH}`} {...sized(VW, VH)} role="img" aria-label={`Shutter W ${item.widthMm} by H ${item.heightMm} mm, handle ${item.handlePosition}, ${n} hinge holes, ${item.divider}`}>
       <rect width={VW} height={VH} fill={PAPER} />
       <rect x={x} y={y} width={w} height={h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
       {showQty && (

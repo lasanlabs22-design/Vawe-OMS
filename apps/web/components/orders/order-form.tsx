@@ -364,7 +364,12 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
                 </div>
                 <div className="flex items-center justify-center rounded-xl bg-surface-2/60 p-2 2xl:w-56">
                   {Number(it.widthMm) > 0 && Number(it.heightMm) > 0 && ot ? (
-                    <ShutterSketch item={{ family: ot.family, widthMm: Number(it.widthMm), heightMm: Number(it.heightMm), handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1 }} scale={0.75} />
+                    // White paper fills the panel; the drawing grows to fit it (the grid row sets the height on wide screens).
+                    <div className="relative h-80 w-full self-stretch rounded-lg bg-white 2xl:h-auto">
+                      <div className="absolute inset-2">
+                        <ShutterSketch item={{ family: ot.family, widthMm: Number(it.widthMm), heightMm: Number(it.heightMm), handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1 }} fill />
+                      </div>
+                    </div>
                   ) : (
                     <p className="p-6 text-center text-[13px] text-ink-3">Enter the width and height to see the drawing</p>
                   )}
