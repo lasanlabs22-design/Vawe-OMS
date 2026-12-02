@@ -1,30 +1,22 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Play } from "lucide-react";
-import type { OrderFamily } from "@vawe/shared";
 import { Button } from "../ui";
+import { dwgLayout, type DwgBox, type Edge, type Rect, type SketchItem } from "./shutter-sketch";
 
-// A coloured front view of one item, drawn to its real width and height in mm, for the order form.
-// Each part animates in when its field changes; Play swings the shutter open on its hinges (sliding
-// panels glide along the track). Colours and glass looks follow the Vawe website's studios
-// (Desktop\Lasan Labs\Lasan Closed Projects\Vawe): frame finishes from the client's profile board,
-// glass panes as the Bella kitchen and partition studios draw them. Divider and hinge positions use
-// the same proportions as the DWG drawing (shutter-sketch.tsx), so the two views agree.
+// A coloured view of one item for the order form. Its layout is the DWG drawing's (dwgLayout in
+// shutter-sketch.tsx): the same box, handle bar, hinge circles, divider lines and sliding boxes, so
+// the two always match. On top it shows the chosen finishes: frame and handle colours from the
+// client's profile board and glass as the Vawe website's studios draw it (Desktop\Lasan Labs\Lasan
+// Closed Projects\Vawe). Each part animates in when its field changes; Play swings the shutter open
+// on its hinge edge (sliding panels glide aside).
 
-export interface LiveItem {
-  family: OrderFamily;
+export interface LiveItem extends SketchItem {
   frameType: string;
   frameColour: string;
   glassType: string;
-  widthMm: number;
-  heightMm: number;
-  handlePosition: string;
-  handleType: string;
   handleColour: string;
-  divider: string;
-  hingeHoles: number;
-  quantity: number;
 }
 
 // ---------- Finishes ----------
@@ -45,11 +37,11 @@ const METALS: Record<string, Ramp> = {
 const metal = (name: string): Ramp => METALS[name.trim().toLowerCase()] ?? METALS.aluminum!;
 const noProfile = (colour: string) => /no profile/i.test(colour);
 
-// Frame bar width in mm, from the frame type ("45 MM" → 45). FTC sliding frames are about 40 mm.
-function frameMm(frameType: string) {
-  if (/ftc/i.test(frameType)) return 40;
-  const n = parseInt(frameType, 10);
-  return Number.isFinite(n) && n > 0 ? n : 30;
+// Frame width in drawing points: the box edge is 3 pt in the DWG, and wider profiles draw wider
+// (20 MM 3 pt, 45 MM 5.4 pt, 55 MM 6.6 pt). FTC sliding frames count as 40 mm.
+function framePt(frameType: string) {
+  const mm = /ftc/i.test(frameType) ? 40 : parseInt(frameType, 10) || 30;
+  return Math.max(3, mm * 0.12);
 }
 
 type Glass =
@@ -86,73 +78,7 @@ function glassSwatch(name: string) {
   return "#d9bf8c"; // cane
 }
 
-// ---------- Geometry ----------
-
-type Side = "right" | "left" | "top" | "bottom";
-type Rect = { x: number; y: number; width: number; height: number };
-
-function sideOf(position: string): { side: Side; anchor: "center" | "start" | "end" } {
-  const p = position.toLowerCase();
-  if (p === "only bottom right") return { side: "bottom", anchor: "end" };
-  if (p === "only bottom left") return { side: "bottom", anchor: "start" };
-  if (p === "left" || p === "top" || p === "bottom") return { side: p, anchor: "center" };
-  return { side: "right", anchor: "center" };
-}
-
-/** A rect `e` mm in from an edge, `we` deep, starting `a` mm along the edge, `wa` long. */
-function onEdge(side: Side, W: number, H: number, e: number, we: number, a: number, wa: number): Rect {
-  if (side === "right") return { x: W - e - we, y: a, width: we, height: wa };
-  if (side === "left") return { x: e, y: a, width: we, height: wa };
-  if (side === "top") return { x: a, y: e, width: wa, height: we };
-  return { x: a, y: H - e - we, width: wa, height: we };
-}
-
-type HandleShape = { kind: "edge"; depth: number } | { kind: "bar" | "groove" | "d"; len: number };
-
-function handleShape(type: string): HandleShape | null {
-  const t = type.toLowerCase();
-  if (t.includes("no handle")) return null;
-  const len = t.includes("1200") ? 1200 : 200;
-  if (t.includes("cnc d")) return { kind: "d", len: 200 };
-  if (t.includes("cnc")) return { kind: "groove", len };
-  if (t.includes("bella")) return { kind: "bar", len };
-  if (t.startsWith("g ")) return { kind: "edge", depth: 30 };
-  if (/^[cht] handle/.test(t)) return { kind: "edge", depth: 34 };
-  return { kind: "edge", depth: 20 }; // I handle, and the slim profile of "1 Handle" / "2 Handle"
-}
-
-// Box sizes and offsets of the workbook drawing (see shutter-sketch.tsx), used here as proportions.
-const hingeSide = (n: number) => (n === 2 ? 200 : n === 3 ? 250 : 300);
-
-/** Divider lines as fractions of the height, and check-grid columns. */
-function dividerPlan(divider: string, boxH: number): { rows: number[]; band: [number, number] | null; cols: number } {
-  const d = divider.toLowerCase();
-  const rows: number[] = [];
-  if (d.includes("no divider")) return { rows, band: null, cols: 0 };
-  const f = (pt: number) => pt / boxH;
-  const mid = boxH / 2;
-  if (d.includes("top")) rows.push(f(45));
-  if (d.includes("bottom")) rows.push(f(boxH - 45));
-  if (d.includes("single center") || d.includes("double center")) {
-    rows.push(f(mid - 20));
-    if (d.includes("double center")) rows.push(f(mid + 20));
-  }
-  const check = /(single|double|triple) check/.exec(d);
-  if (!check) return { rows, band: null, cols: 0 };
-  const offs = check[1] === "single" ? [-20, 20] : check[1] === "double" ? [-20, -5, 20] : [-20, -5, 10, 20];
-  offs.forEach((o) => rows.push(f(mid + o)));
-  const cols = d.includes("2 row") ? 2 : d.includes("3 row") ? 3 : d.includes("4 row") ? 4 : 0;
-  return { rows, band: [f(mid - 20), f(mid + 20)], cols };
-}
-
-/** Hinge centres as fractions along the hinge edge, as the workbook spaces its circles. */
-function hingePlan(n: number) {
-  const len = hingeSide(n);
-  const step = n > 2 ? Math.round((len - 60) / (n - 1)) : 0;
-  return Array.from({ length: n }, (_, i) => ((i === 0 ? 30 : i === n - 1 ? len - 40 : 30 + i * step) + 5) / len);
-}
-
-// ---------- Drawing ----------
+// ---------- Drawing (units: DWG points) ----------
 
 function MetalGradients({ id, ramp }: { id: string; ramp: Ramp }) {
   const stops = [ramp[0], ramp[1], ramp[3], ramp[2], ramp[0]];
@@ -171,7 +97,7 @@ function MetalGradients({ id, ramp }: { id: string; ramp: Ramp }) {
 
 /** The inside of the cabinet: back panel, side shading and two shelves, lit from above. */
 function Interior({ id, W, H }: { id: string; W: number; H: number }) {
-  const shelf = Math.max(18, H * 0.012);
+  const shelf = Math.max(1.5, H * 0.012);
   return (
     <g>
       <defs>
@@ -198,22 +124,21 @@ function Interior({ id, W, H }: { id: string; W: number; H: number }) {
   );
 }
 
-function GlassPane({ id, glass, r, pxMm, W, H }: { id: string; glass: Glass; r: Rect; pxMm: number; W: number; H: number }) {
-  const mm = (px: number) => px / pxMm;
+function GlassPane({ id, glass, r, px, W, H }: { id: string; glass: Glass; r: Rect; px: (n: number) => number; W: number; H: number }) {
   if (glass.kind === "none") return <Interior id={`${id}-in`} W={W} H={H} />;
   if (glass.kind === "see") {
-    const rib = Math.max(14, mm(3));
+    const rib = Math.max(2, px(3));
     const ribW = glass.ribs === "line" ? rib * 3 : rib;
     return (
       <g>
         <defs>
           <filter id={`${id}-blur`} x="-5%" y="-5%" width="110%" height="110%">
-            <feGaussianBlur stdDeviation={Math.max(18, mm(2.5))} />
+            <feGaussianBlur stdDeviation={Math.max(1.5, px(2.5))} />
           </filter>
           {glass.ribs && (
             <pattern id={`${id}-ribs`} patternUnits="userSpaceOnUse" width={ribW} height={10}>
               {glass.ribs === "line" ? (
-                <rect width={Math.max(3, mm(0.8))} height={10} fill="#fff" opacity={0.45} />
+                <rect width={Math.max(0.4, px(0.8))} height={10} fill="#fff" opacity={0.45} />
               ) : (
                 <>
                   <rect width={ribW * 0.28} height={10} fill="#fff" opacity={0.3} />
@@ -259,14 +184,14 @@ function GlassPane({ id, glass, r, pxMm, W, H }: { id: string; glass: Glass; r: 
       </g>
     );
   if (glass.kind === "wood") {
-    const g = Math.max(40, mm(6));
+    const g = Math.max(4, px(6));
     return (
       <g>
         <defs>
           <pattern id={`${id}-wood`} patternUnits="userSpaceOnUse" width={g * 3} height={50}>
             <rect width={g * 3} height={50} fill="#a67c52" />
             {[0.2, 0.9, 1.35, 2.1, 2.6].map((x, i) => (
-              <rect key={i} x={g * x} width={Math.max(3, mm(0.7)) * (i % 2 ? 1 : 2)} height={50} fill="#6f4c2e" opacity={0.35} />
+              <rect key={i} x={g * x} width={Math.max(0.3, px(0.7)) * (i % 2 ? 1 : 2)} height={50} fill="#6f4c2e" opacity={0.35} />
             ))}
           </pattern>
         </defs>
@@ -275,7 +200,7 @@ function GlassPane({ id, glass, r, pxMm, W, H }: { id: string; glass: Glass; r: 
     );
   }
   if (glass.kind === "cane") {
-    const s = Math.max(36, mm(7));
+    const s = Math.max(5, px(7));
     return (
       <g>
         <defs>
@@ -312,79 +237,20 @@ function GlassPane({ id, glass, r, pxMm, W, H }: { id: string; glass: Glass; r: 
   );
 }
 
-/** One shutter or panel, in mm. */
-function Door({ item, W, H, pxMm, handleHere, hinges, handleSide }: { item: LiveItem; W: number; H: number; pxMm: number; handleHere: boolean; hinges: boolean; handleSide?: Side }) {
+/** One DWG box in colour, with the handle bar and hinge circles when it has them. */
+function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox; handle: Rect | null; holes: { cx: number; cy: number }[]; pxPt: number }) {
   const id = useId().replace(/[:«»]/g, "");
-  const mm = (px: number) => px / pxMm;
+  const px = (n: number) => n / pxPt;
+  const { w: W, h: H } = box;
   const bare = noProfile(item.frameColour);
-  const t = bare ? 0 : Math.max(frameMm(item.frameType), mm(2.5));
+  const t = bare ? 0 : framePt(item.frameType);
   const glass = glassOf(item.glassType);
   const inner: Rect = { x: t, y: t, width: Math.max(1, W - 2 * t), height: Math.max(1, H - 2 * t) };
-  const placed = sideOf(item.handlePosition);
-  const side = handleSide ?? placed.side;
-  const anchor = handleSide ? "center" : placed.anchor;
-  const vertical = side === "left" || side === "right";
-  const edgeLen = vertical ? H : W;
-  const shape = handleHere ? handleShape(item.handleType) : null;
   const leather = /leather/i.test(item.frameType) && !bare;
-
-  // The handle, in the handle colour.
-  let handle: ReactNode = null;
-  if (shape) {
-    const hg = `url(#${id}-h-${vertical ? "x" : "y"})`;
-    if (shape.kind === "edge") {
-      // The profile stands a little proud of the door edge, as the real G, I, C, H and T profiles do.
-      const depth = Math.max(shape.depth, mm(3));
-      const out = -depth * 0.4;
-      handle = (
-        <g>
-          <rect {...onEdge(side, W, H, out, depth, 0, edgeLen)} fill={hg} />
-          {/* the finger pull */}
-          <rect {...onEdge(side, W, H, out + depth * 0.55, Math.max(4, mm(0.8)), 0, edgeLen)} fill="#000" opacity={0.35} />
-        </g>
-      );
-    } else {
-      const len = Math.min(shape.len, edgeLen - 2 * t - 40);
-      const a = anchor === "center" ? (edgeLen - len) / 2 : anchor === "end" ? edgeLen - t - 60 - len : t + 60;
-      if (shape.kind === "groove") {
-        const r = onEdge(side, W, H, Math.max(t * 0.25, mm(1)), Math.max(t * 0.5, 10, mm(2.5)), a, len);
-        handle = <rect {...r} rx={Math.min(r.width, r.height) / 2} fill="#000" opacity={0.55} />;
-      } else if (shape.kind === "bar") {
-        const r = onEdge(side, W, H, t + 45, Math.max(24, mm(3)), a, len);
-        const sh = { ...r, x: r.x + (vertical ? -Math.max(8, mm(1.5)) : 0), y: r.y + Math.max(10, mm(1.5)) };
-        handle = (
-          <g>
-            <rect {...sh} rx={Math.min(r.width, r.height) / 2} fill="#000" opacity={0.22} />
-            <rect {...r} rx={Math.min(r.width, r.height) / 2} fill={hg} />
-          </g>
-        );
-      } else {
-        const stroke = Math.max(12, mm(2));
-        const r = onEdge(side, W, H, t + 30, Math.max(40, mm(5)), a, len);
-        handle = <rect x={r.x + stroke / 2} y={r.y + stroke / 2} width={r.width - stroke} height={r.height - stroke} rx={Math.min(r.width, r.height) / 2} fill="none" stroke={hg} strokeWidth={stroke} />;
-      }
-    }
-  }
-
-  // Dividers: 20 mm bars in the frame colour.
-  const plan = dividerPlan(item.divider, item.family === "sliding" ? 200 : hingeSide(item.hingeHoles));
-  const dv = Math.max(20, mm(2.5));
   const fx = `url(#${id}-f-x)`;
   const fy = `url(#${id}-f-y)`;
+  const bar = 3; // the DWG's line width
 
-  // Hinge cups on the edge opposite the handle (profile shutters).
-  const hingeSideOf: Record<Side, Side> = { right: "left", left: "right", top: "bottom", bottom: "top" };
-  const hs = side === "bottom" && anchor !== "center" ? (anchor === "end" ? "left" : "right") : hingeSideOf[side];
-  const hLen = hs === "left" || hs === "right" ? H : W;
-  const cup = Math.max(17.5, mm(3.5));
-  const cups = hinges
-    ? hingePlan(Math.max(2, Math.min(item.hingeHoles || 2, 5))).map((f) => {
-        const r = onEdge(hs, W, H, Math.max(t / 2, cup + mm(1)) - cup, cup * 2, f * hLen - cup, cup * 2);
-        return { cx: r.x + cup, cy: r.y + cup };
-      })
-    : [];
-
-  const stitch = Math.max(8, mm(1.5));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="block h-full w-full overflow-visible" aria-hidden>
       <defs>
@@ -407,21 +273,23 @@ function Door({ item, W, H, pxMm, handleHere, hinges, handleSide }: { item: Live
 
       <g clipPath={`url(#${id}-clip)`}>
         <g key={item.glassType} className="animate-fade">
-          <GlassPane id={`${id}-g`} glass={glass} r={inner} pxMm={pxMm} W={W} H={H} />
+          <GlassPane id={`${id}-g`} glass={glass} r={inner} px={px} W={W} H={H} />
         </g>
         {glass.kind !== "none" && <rect {...inner} fill={`url(#${id}-gloss)`} />}
         <rect key={`${item.glassType}|${item.frameColour}|${item.frameType}`} x={-W * 0.45} y={0} width={W * 0.45} height={H} fill={`url(#${id}-sweep)`} className="animate-sweep [transform-box:fill-box]" />
       </g>
 
+      {/* Divider lines and the sliding box's centre line, as bars in the frame colour */}
       <g key={item.divider}>
-        {plan.rows.map((f, i) => (
-          <rect key={i} x={t} y={f * H - dv / 2} width={inner.width} height={dv} fill={fy} className="origin-center animate-grow-x [transform-box:fill-box]" />
-        ))}
-        {plan.band &&
-          Array.from({ length: Math.max(0, plan.cols - 1) }, (_, i) => (
-            <rect key={i} x={t + (inner.width * (i + 1)) / plan.cols - dv / 2} y={plan.band![0] * H} width={dv} height={(plan.band![1] - plan.band![0]) * H} fill={fx} className="animate-fade" />
-          ))}
+        {box.lines.map((l, i) =>
+          l.y1 === l.y2 ? (
+            <rect key={i} x={l.x1} y={l.y1 - bar / 2} width={l.x2 - l.x1} height={bar} fill={fy} className="origin-center animate-grow-x [transform-box:fill-box]" />
+          ) : (
+            <rect key={i} x={l.x1 - bar / 2} y={l.y1} width={bar} height={l.y2 - l.y1} fill={fx} className="animate-fade" />
+          ),
+        )}
       </g>
+      {box.centreLine && <rect x={W / 2 - Math.max(bar, t) / 2} y={0} width={Math.max(bar, t)} height={H} fill={fx} />}
 
       {!bare ? (
         <g>
@@ -432,23 +300,35 @@ function Door({ item, W, H, pxMm, handleHere, hinges, handleSide }: { item: Live
           {leather && (
             <g>
               <path d={`M${t * 0.2} ${t * 0.2}H${W - t * 0.2}V${H - t * 0.2}H${t * 0.2}Z M${t * 0.8} ${t * 0.8}V${H - t * 0.8}H${W - t * 0.8}V${t * 0.8}Z`} fill="#5b3a29" fillRule="evenodd" />
-              <rect x={t / 2} y={t / 2} width={W - t} height={H - t} fill="none" stroke="#e8d2b0" strokeWidth={Math.max(2, mm(0.6))} strokeDasharray={`${stitch} ${stitch * 0.7}`} opacity={0.8} />
+              <rect x={t / 2} y={t / 2} width={W - t} height={H - t} fill="none" stroke="#e8d2b0" strokeWidth={Math.max(0.3, px(0.6))} strokeDasharray={`${Math.max(1.2, px(1.5))} ${Math.max(0.8, px(1))}`} opacity={0.8} />
             </g>
           )}
         </g>
       ) : (
-        <rect x={0} y={0} width={W} height={H} fill="none" stroke="#9fb7bb" strokeWidth={Math.max(3, mm(0.8))} />
+        <rect x={0} y={0} width={W} height={H} fill="none" stroke="#9fb7bb" strokeWidth={Math.max(0.6, px(0.8))} />
       )}
 
+      {/* The handle bar where the DWG draws it, the width of its outlined bar, in the handle colour */}
       {handle && (
-        <g key={`${item.handleType}|${item.handlePosition}`} className="origin-center animate-pop [transform-box:fill-box]">
-          {handle}
-        </g>
+        <rect
+          key={`${item.handlePosition}|${item.handleType}`}
+          x={handle.x - 1.5}
+          y={handle.y - 1.5}
+          width={handle.width + 3}
+          height={handle.height + 3}
+          rx={1}
+          fill={`url(#${id}-h-${handle.height > handle.width ? "x" : "y"})`}
+          stroke="#000"
+          strokeOpacity={0.3}
+          strokeWidth={Math.max(0.3, px(0.6))}
+          className="origin-center animate-pop [transform-box:fill-box]"
+        />
       )}
 
-      <g key={`${item.hingeHoles}|${hs}`}>
-        {cups.map((c, i) => (
-          <circle key={i} cx={c.cx} cy={c.cy} r={cup} fill="#d4d8dc" stroke="#7f858b" strokeWidth={Math.max(3, mm(0.7))} className="origin-center animate-pop [transform-box:fill-box]" style={{ animationDelay: `${i * 70}ms` }} />
+      {/* Hinge holes where the DWG draws its circles */}
+      <g key={`${item.hingeHoles}|${item.handlePosition}`}>
+        {holes.map((c, i) => (
+          <circle key={i} cx={c.cx} cy={c.cy} r={5} fill="#d4d8dc" stroke="#6f757b" strokeWidth={2} className="origin-center animate-pop [transform-box:fill-box]" style={{ animationDelay: `${i * 70}ms` }} />
         ))}
       </g>
     </svg>
@@ -457,7 +337,13 @@ function Door({ item, W, H, pxMm, handleHere, hinges, handleSide }: { item: Live
 
 // ---------- The live view ----------
 
-const OVERLAP = 40; // mm two sliding panels overlap
+const SWING: Record<Edge, { origin: string; turn: string }> = {
+  left: { origin: "left center", turn: "rotateY(-68deg)" },
+  right: { origin: "right center", turn: "rotateY(68deg)" },
+  bottom: { origin: "center bottom", turn: "rotateX(-62deg)" },
+  top: { origin: "center top", turn: "rotateX(62deg)" },
+};
+const OVERHANG = 7; // pt the handle bar and hinge circles reach outside the box
 
 export function ShutterLive({ item }: { item: LiveItem }) {
   const id = useId().replace(/[:«»]/g, "");
@@ -481,40 +367,15 @@ export function ShutterLive({ item }: { item: LiveItem }) {
     timer.current = setTimeout(() => setOpen(false), 1900);
   };
 
-  const W = Math.max(50, item.widthMm);
-  const H = Math.max(50, item.heightMm);
+  const layout = dwgLayout(item);
   const sliding = item.family === "sliding";
-  const qty = Math.max(1, Math.round(item.quantity) || 1);
-  const panels = sliding ? Math.min(qty, 6) : 1;
-  const runW = panels * W - (panels - 1) * OVERLAP;
-  const pxMm = Math.min((size.h - 56) / H, (size.w - 72) / runW);
-  const doorW = W * pxMm;
-  const doorH = H * pxMm;
-  const { side, anchor } = sideOf(item.handlePosition);
-
-  // Profile: the door swings out on its hinge edge (keyed by the handle side). "Only Bottom Right/Left"
-  // hinge on the opposite upright, like a right/left handle. Sliding: front-track panels glide along.
-  const swingFor: Record<Side, { origin: string; turn: string }> = {
-    right: { origin: "left center", turn: "rotateY(-68deg)" },
-    left: { origin: "right center", turn: "rotateY(68deg)" },
-    top: { origin: "center bottom", turn: "rotateX(-62deg)" },
-    bottom: { origin: "center top", turn: "rotateX(62deg)" },
-  };
-  const swing = swingFor[anchor === "end" ? "right" : anchor === "start" ? "left" : side];
+  const pxPt = Math.max(0.1, Math.min((size.h - 64) / (layout.height + OVERHANG * 2), (size.w - 88) / (layout.width + OVERHANG * 2)));
+  const swing = SWING[layout.hingeEdge ?? "left"];
   const ease = "cubic-bezier(.45,0,.2,1)";
-  const twoHandles = /2 handle/i.test(item.handleType);
-  const oneHandle = /1 handle/i.test(item.handleType);
-  // Sliding handles: "1 Handle" on the end panel at the handle side, "2 Handle" on both end panels,
-  // the rest on every panel. End panels carry theirs on the outer edge.
-  const handleOn = (i: number) => {
-    const near = side === "left" ? 0 : panels - 1;
-    if (oneHandle) return i === near;
-    if (twoHandles) return i === 0 || i === panels - 1;
-    return true;
-  };
-  const panelSide = (i: number): Side | undefined => (panels > 1 && (side === "left" || side === "right") ? (i === 0 ? "left" : i === panels - 1 ? "right" : undefined) : undefined);
-
+  const qty = Math.max(1, Math.round(item.quantity) || 1);
+  const noHandle = /no handle/i.test(item.handleType);
   const summary = `${item.frameType} · ${item.frameColour} · ${item.glassType} · ${item.handleType} (${item.handleColour}, ${item.handlePosition})`;
+
   return (
     <section className="mt-4 overflow-hidden rounded-xl border border-line" aria-label="Live view">
       <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2">
@@ -524,60 +385,49 @@ export function ShutterLive({ item }: { item: LiveItem }) {
             {item.widthMm} × {item.heightMm} mm{qty > 1 ? ` · ${qty} shutters` : ""}
           </span>
         </p>
-        <Button type="button" size="sm" variant="secondary" onClick={play} disabled={open} aria-label={sliding ? "Play: slide the panels open and closed" : "Play: open and close the shutter"}>
+        <Button type="button" size="sm" variant="secondary" onClick={play} disabled={open} aria-label={sliding ? "Play: slide the shutters open and closed" : "Play: open and close the shutter"}>
           <Play size={14} /> Play
         </Button>
       </div>
 
       <div ref={stage} role="img" aria-label={summary} className="relative h-64 bg-[linear-gradient(#f4f0ea,#e6dfd5_82%,#d9d0c4_82%,#e2dace)] sm:h-72">
-        {pxMm > 0 && (
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: runW * pxMm, height: doorH, transition: `width 450ms ${ease}, height 450ms ${ease}` }}>
-            {/* Size marks */}
-            <p className="absolute -top-6 right-0 left-0 text-center text-[11px] font-medium text-[#6b645b] tabular-nums">W {item.widthMm}</p>
-            <p className="absolute top-1/2 -left-7 -translate-y-1/2 -rotate-90 text-[11px] font-medium whitespace-nowrap text-[#6b645b] tabular-nums">H {item.heightMm}</p>
-            <span className="absolute -bottom-3 left-[6%] h-3 w-[88%] rounded-[50%] bg-black/15 blur-md" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: layout.width * pxPt, height: layout.height * pxPt, transition: `width 450ms ${ease}, height 450ms ${ease}` }}>
+          {/* Size marks */}
+          {/* Size marks, clear of the handle bar and hinge circles */}
+          <p className="absolute right-0 left-0 text-center text-[11px] font-medium text-[#6b645b] tabular-nums" style={{ top: -(OVERHANG * pxPt + 18) }}>
+            W {item.widthMm}
+          </p>
+          <p className="absolute top-1/2 -translate-y-1/2 -rotate-90 text-[11px] font-medium whitespace-nowrap text-[#6b645b] tabular-nums" style={{ right: `calc(100% + ${OVERHANG * pxPt - 12}px)` }}>
+            H {item.heightMm}
+          </p>
+          <span className="absolute -bottom-3 left-[6%] h-3 w-[88%] rounded-[50%] bg-black/15 blur-md" />
 
-            {/* The cabinet behind, seen when the door opens */}
-            <svg viewBox={`0 0 ${runW} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
-              <Interior id={`${id}-cab`} W={runW} H={H} />
-            </svg>
-
-            {sliding ? (
-              <>
-                {Array.from({ length: panels }, (_, i) => {
-                  const front = i % 2 === 1 || panels === 1;
-                  const shift = open && front ? (panels === 1 ? 0.85 : -0.82) * (W - OVERLAP) * pxMm : 0;
-                  return (
-                    <div
-                      key={i}
-                      className="absolute top-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.25)]"
-                      style={{ left: i * (W - OVERLAP) * pxMm, width: doorW, height: doorH, zIndex: front ? 2 : 1, transform: `translateX(${shift}px)`, transition: `transform 900ms ${ease}` }}
-                    >
-                      <Door item={item} W={W} H={H} pxMm={pxMm} handleHere={handleOn(i)} hinges={false} handleSide={panelSide(i)} />
-                    </div>
-                  );
-                })}
-                <span className="absolute -top-1 right-0 left-0 z-10 h-1.5 rounded-sm" style={{ background: metal(item.frameColour)[1] }} />
-                <span className="absolute right-0 -bottom-1 left-0 z-10 h-1.5 rounded-sm" style={{ background: metal(item.frameColour)[1] }} />
-              </>
-            ) : (
-              <div className="absolute inset-0 [perspective:1400px]">
-                <div
-                  className="h-full w-full drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]"
-                  style={{ transformOrigin: swing.origin, transform: open ? swing.turn : "none", transition: `transform 900ms ${ease}` }}
-                >
-                  <Door item={item} W={W} H={H} pxMm={pxMm} handleHere hinges />
+          {layout.boxes.map((b, i) => (
+            <div key={i} className={`absolute ${sliding ? "overflow-hidden" : ""}`} style={{ left: b.x * pxPt, top: b.y * pxPt, width: b.w * pxPt, height: b.h * pxPt }}>
+              {/* The cabinet behind, seen when the shutter opens */}
+              <svg viewBox={`0 0 ${b.w} ${b.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
+                <Interior id={`${id}-cab${i}`} W={b.w} H={b.h} />
+              </svg>
+              {sliding ? (
+                <div className="absolute inset-0" style={{ transform: open ? `translateX(${-0.55 * b.w * pxPt}px)` : "none", transition: `transform 900ms ${ease}` }}>
+                  <Door item={item} box={b} handle={null} holes={[]} pxPt={pxPt} />
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              ) : (
+                <div className="absolute inset-0 [perspective:1400px]">
+                  <div className="h-full w-full drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]" style={{ transformOrigin: swing.origin, transform: open ? swing.turn : "none", transition: `transform 900ms ${ease}` }}>
+                    <Door item={item} box={b} handle={layout.handle} holes={layout.holes} pxPt={pxPt} />
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
 
       <dl className="flex flex-wrap gap-x-5 gap-y-1.5 px-3 py-2.5 text-[12px]">
         <Spec label="Frame" swatch={noProfile(item.frameColour) ? undefined : metal(item.frameColour)[1]} value={noProfile(item.frameColour) ? "No profile, glass only" : `${item.frameType} · ${item.frameColour}`} />
         <Spec label="Glass" swatch={glassSwatch(item.glassType)} value={item.glassType} />
-        <Spec label="Handle" swatch={/no handle/i.test(item.handleType) ? undefined : metal(item.handleColour)[1]} value={/no handle/i.test(item.handleType) ? "No handle" : `${item.handleType} · ${item.handleColour} · ${item.handlePosition}`} />
+        <Spec label="Handle" swatch={noHandle ? undefined : metal(item.handleColour)[1]} value={noHandle ? "No handle" : `${item.handleType} · ${item.handleColour} · ${item.handlePosition}`} />
         <Spec label="Divider" value={item.divider} />
         {!sliding && <Spec label="Hinges" value={String(item.hingeHoles)} />}
       </dl>
