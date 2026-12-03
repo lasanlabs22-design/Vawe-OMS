@@ -339,7 +339,8 @@ const SWING: Record<Edge, { origin: string; turn: string }> = {
 };
 const OVERHANG = 7; // pt the handle bar and hinge circles reach outside the box
 
-export function ShutterLive({ item }: { item: LiveItem }) {
+/** `autoPlay` plays the open-and-close once, shortly after it appears (the share page). */
+export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPlay?: boolean }) {
   const id = useId().replace(/[:«»]/g, "");
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 640, h: 260 });
@@ -360,6 +361,11 @@ export function ShutterLive({ item }: { item: LiveItem }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setOpen(false), 1900);
   };
+  useEffect(() => {
+    if (!autoPlay) return;
+    const t = setTimeout(play, 800);
+    return () => clearTimeout(t);
+  }, []); // once, on first show
 
   const layout = dwgLayout(item);
   const sliding = item.family === "sliding";

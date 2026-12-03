@@ -14,6 +14,7 @@ import { opsUsers } from "./routes/ops-users";
 import { orderRoutes } from "./routes/orders";
 import { overviewRoutes } from "./routes/overview";
 import { salesRoutes } from "./routes/sales";
+import { shareRoutes } from "./routes/share";
 import { vendorRoutes } from "./routes/vendors";
 import type { AppEnv } from "./types";
 
@@ -48,6 +49,9 @@ v1.route("/", financeRoutes);
 v1.route("/", inventoryRoutes);
 v1.route("/", salesRoutes);
 app.route("/v1", v1);
+
+// Order share links (/s/<token> on the web app). No session: the signed token is the access.
+app.route("/share", shareRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 

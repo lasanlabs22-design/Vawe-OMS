@@ -30,6 +30,8 @@ The OMS was built before every question to the client was answered. Where an ans
 | Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
 | Order value in reports | Before GST, cancelled orders excluded |
 | DWG drawing shape | Follows the workbook's macros (handle bar, hinge circles, divider offsets, labels, one box per sliding shutter) with one change the user asked for: the box takes the item's real W:H shape instead of the workbook's fixed boxes. Longest side 300 pt (profile) or 200 pt (sliding box), each side at least 60 pt |
+| Send to WhatsApp (order page) | Opens WhatsApp to the `WHATSAPP_TO` number with the DWG details as text and a share link; the person taps Send. No WhatsApp Business API yet, so no file or video is attached. Test number for now, set in the API's environment, not in the repo |
+| What a share link shows | `/s/<token>`, no sign-in: order code, firm, project, location, order and delivery dates, and each item's specs, DWG drawing and live view (plays once on open). No prices, payments, customer or project manager, phones, notes, stage or history. The token is signed with `SHARE_SECRET`; links can't be revoked one by one, and changing the secret revokes all of them |
 | Live view in the order form | The DWG layout in colour (same box, handle bar, hinges and dividers), so the two always match. Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print |
 
 ## Pricing
@@ -101,6 +103,6 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 ## Not built yet (waiting on the client)
 
 - **Email one-time codes, password-reset emails and payment reminders:** waiting on Resend and domain DNS.
-- **WhatsApp alerts.**
+- **WhatsApp alerts** sent by the system (needs the WhatsApp Business API). Sending an order's DWG by hand is built (above).
 - **Importing past orders and payments.**
 - **Dark mode:** follows the device setting; there's no manual toggle.
