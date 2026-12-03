@@ -25,13 +25,16 @@ import {
   type OrderInsights,
   type OrderItemInput,
   type OrderListItem,
+  type OrderShareLink,
   type OrderStage,
   type PricedItemInput,
 } from "@vawe/shared";
+import { env } from "../env";
 import { nextOrderCode } from "../lib/counters";
 import { addDays, addWorkdays, isDay, todayIST } from "../lib/dates";
 import { fail, idParam, readBody } from "../lib/http";
 import { getDefaultRates } from "../lib/settings";
+import { shareMessage, shareToken, toShare } from "../lib/share";
 import { requireAccess } from "../middleware/auth";
 import type { AppEnv } from "../types";
 import { loadCatalog } from "./catalog";
@@ -355,6 +358,16 @@ orderRoutes.get("/orders/:id", view, async (c) => {
   const detail = await loadOrderDetail(await getDb(), idParam(c));
   if (!detail) fail(404, "Order not found");
   return c.json(detail);
+});
+
+// The order's share link and a WhatsApp link that sends its DWG details with it.
+orderRoutes.get("/orders/:id/share", view, async (c) => {
+  const detail = await loadOrderDetail(await getDb(), idParam(c));
+  if (!detail) fail(404, "Order not found");
+  const url = `${env.appOrigin}/s/${shareToken(detail.id)}`;
+  const text = encodeURIComponent(shareMessage(toShare(detail), url));
+  const link: OrderShareLink = { url, whatsappUrl: `https://wa.me/${env.whatsappTo ?? ""}?text=${text}` };
+  return c.json(link);
 });
 
 // ---------- Items: catalogue checks and pricing ----------

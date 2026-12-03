@@ -73,7 +73,7 @@ One Railway project, three services: **Postgres**, **api** and **web**. Connect 
 
 | Service | Config file (Settings → Config-as-code) | Variables |
 | --- | --- | --- |
-| api | `apps/api/railway.json` | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=4000`, `NODE_ENV=production`, `APP_ORIGIN=https://app.vaweinterio.in`, `OPS_ORIGIN=https://ops.vaweinterio.in` |
+| api | `apps/api/railway.json` | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=4000`, `NODE_ENV=production`, `APP_ORIGIN=https://app.vaweinterio.in`, `OPS_ORIGIN=https://ops.vaweinterio.in`, `SHARE_SECRET=<long random string>`, `WHATSAPP_TO=<91 + number>` |
 | web | `apps/web/railway.json` | `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000`, `APP_HOST=app.vaweinterio.in`, `OPS_HOST=ops.vaweinterio.in`, `NODE_ENV=production` |
 
 - The **api** service needs no public domain: the web service reaches it on Railway's private network.

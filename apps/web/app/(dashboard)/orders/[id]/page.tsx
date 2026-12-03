@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, PauseCircle, Pencil, Phone } from "lucide-react";
-import { canEdit, canView, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_TERM_LABELS, paymentTermsText, SOURCE_LABELS, sourceDetailLabel, STAGE_LABELS, type OrderDetail } from "@vawe/shared";
+import { ArrowLeft, FileText, MessageCircle, PauseCircle, Pencil, Phone } from "lucide-react";
+import { canEdit, canView, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_TERM_LABELS, paymentTermsText, SOURCE_LABELS, sourceDetailLabel, STAGE_LABELS, type OrderDetail, type OrderShareLink } from "@vawe/shared";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { OrderActions, StageTrack } from "@/components/orders/order-actions";
 import { StageBadge } from "@/components/orders/order-bits";
@@ -18,7 +18,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const me = await requireMe();
   if (!canView(me, "order")) return <NoAccess module="order" />;
   const { id } = await params;
-  const res = await apiGet<OrderDetail>(`/v1/orders/${id}`);
+  const [res, share] = await Promise.all([apiGet<OrderDetail>(`/v1/orders/${id}`), apiGet<OrderShareLink>(`/v1/orders/${id}/share`)]);
   if (!res.ok) return res.status === 404 ? notFound() : <LoadError message={res.error.error} />;
   const o = res.data;
   const editable = canEdit(me, "order");
@@ -47,6 +47,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <Link href={`/orders/${o.id}/dwg`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
             <FileText size={16} /> DWG & job card
           </Link>
+          {share.ok && (
+            <a href={share.data.whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
+              <MessageCircle size={16} className="text-[#25d366]" /> Send to WhatsApp
+            </a>
+          )}
           {editable && o.stage !== "cancelled" && (
             <Link href={`/orders/${o.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
               <Pencil size={15} /> Edit
