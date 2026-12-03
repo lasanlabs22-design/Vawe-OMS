@@ -139,20 +139,32 @@ export function dwgLayout(item: SketchItem): DwgLayout {
 
 const labelText = { fill: INK, fontFamily: FONT, fontWeight: 700, textAnchor: "middle", dominantBaseline: "central" } as const;
 
-// The W and H text boxes (50 x 20, white): W at the top, centred unless `wLeft` is given; H turned
-// on the left side, near the top, or halfway down when the divider has a top line.
-function Labels({ item, x, y, h, wLeft }: { item: SketchItem; x: number; y: number; h: number; wLeft: number }) {
-  const hTop = /top/i.test(item.divider) ? y + (h - 20) / 2 : y + 30;
+// W and H are 24 pt, not the workbook's 10 pt: the client could not read them. CHAR is a bold
+// digit's width in em, to size the white box behind each label.
+const LABEL_FONT = 24;
+const CHAR = 0.56;
+
+// The W and H text boxes (white, sized to the text): W at the top, centred unless `wLeft` is given;
+// H turned on the left side, below W, or halfway down when the divider has a top line.
+function Labels({ item, w, h, wLeft }: { item: SketchItem; w: number; h: number; wLeft?: number }) {
+  const wText = `W-${item.widthMm}`;
+  const hText = `H-${item.heightMm}`;
+  const lh = LABEL_FONT + 6;
+  const wW = wText.length * CHAR * LABEL_FONT + 8;
+  const hW = hText.length * CHAR * LABEL_FONT + 8;
+  const wX = wLeft ?? (w - wW) / 2;
+  const hCx = 8 + lh / 2; // clear of the hinge circles on the left edge
+  const hCy = /top/i.test(item.divider) ? h / 2 : lh + 10 + hW / 2;
   return (
     <>
-      <rect x={wLeft} y={y + 5} width={50} height={20} fill={PAPER} />
-      <text x={wLeft + 25} y={y + 15} fontSize={10} {...labelText}>
-        W-{item.widthMm}
+      <rect x={wX} y={5} width={wW} height={lh} fill={PAPER} />
+      <text x={wX + wW / 2} y={5 + lh / 2} fontSize={LABEL_FONT} {...labelText}>
+        {wText}
       </text>
-      <g transform={`rotate(-90 ${x + 15} ${hTop + 10})`}>
-        <rect x={x - 10} y={hTop} width={50} height={20} fill={PAPER} />
-        <text x={x + 15} y={hTop + 10} fontSize={10} {...labelText}>
-          H-{item.heightMm}
+      <g transform={`rotate(-90 ${hCx} ${hCy})`}>
+        <rect x={hCx - hW / 2} y={hCy - lh / 2} width={hW} height={lh} fill={PAPER} />
+        <text x={hCx} y={hCy} fontSize={LABEL_FONT} {...labelText}>
+          {hText}
         </text>
       </g>
     </>
@@ -185,7 +197,7 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
           <g key={i} transform={`translate(${PAD + b.x} ${PAD + b.y})`}>
             <rect width={b.w} height={b.h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
             <line x1={b.w / 2} y1={0} x2={b.w / 2} y2={b.h} stroke={INK} strokeWidth={STROKE} />
-            <Labels item={item} x={0} y={0} h={b.h} wLeft={25} />
+            <Labels item={item} w={b.w} h={b.h} wLeft={25} />
             <Lines lines={b.lines} />
           </g>
         ))}
@@ -211,7 +223,7 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
             </text>
           </>
         )}
-        <Labels item={item} x={0} y={0} h={b.h} wLeft={(b.w - 50) / 2} />
+        <Labels item={item} w={b.w} h={b.h} />
         {layout.handle && <rect {...layout.handle} fill={PAPER} stroke={INK} strokeWidth={STROKE} />}
         {layout.holes.map((c, i) => (
           <circle key={i} cx={c.cx} cy={c.cy} r={5} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
