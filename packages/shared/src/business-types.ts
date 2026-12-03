@@ -181,14 +181,21 @@ export interface OrderItemView {
 /** An item as the public share page shows it: the drawing's fields, no prices. */
 export type OrderShareItem = Pick<OrderItemView, "position" | "orderType" | "family" | "frameType" | "frameColour" | "glassType" | "widthMm" | "heightMm" | "handlePosition" | "handleType" | "handleColour" | "divider" | "hingeHoles" | "quantity">;
 
-/** What a share link (/s/<token>) shows: the DWG details only. No money, phones, customer, notes or history. */
+/** What a share link (/s/<token>) shows: the details entered on the order and its items. No money, stage or history. */
 export interface OrderShare {
   code: string;
   vendorName: string;
+  customerName: string | null;
+  customerPhone: string | null;
   projectName: string | null;
   location: string | null;
+  pmName: string | null;
+  pmPhone: string | null;
+  source: OrderSource;
+  sourceDetail: string | null;
   orderDate: string;
   expectedDelivery: string | null;
+  notes: string | null;
   shutters: number;
   items: OrderShareItem[];
 }

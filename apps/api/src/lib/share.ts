@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { OrderDetail, OrderShare } from "@vawe/shared";
+import { SOURCE_LABELS, sourceDetailLabel, type OrderDetail, type OrderShare } from "@vawe/shared";
 import { env } from "../env";
 
-// An order's share token is "<order id>.<signature>": anyone holding it can see the order's DWG
-// details, nothing else. No database row, so a link can't be revoked on its own; changing
+// An order's share token is "<order id>.<signature>": anyone holding it can see what was entered on
+// the order (people, project, notes, items and drawings), never money, stage or history. No database row, so a link can't be revoked on its own; changing
 // SHARE_SECRET revokes them all.
 
 const sign = (orderId: string) => createHmac("sha256", env.shareSecret).update(`order-share:${orderId}`).digest("base64url").slice(0, 32);
@@ -24,10 +24,17 @@ export function toShare(o: OrderDetail): OrderShare {
   return {
     code: o.code,
     vendorName: o.vendorName,
+    customerName: o.customerName,
+    customerPhone: o.customerPhone,
     projectName: o.projectName,
     location: o.location,
+    pmName: o.pmName,
+    pmPhone: o.pmPhone,
+    source: o.source,
+    sourceDetail: o.sourceDetail,
     orderDate: o.orderDate,
     expectedDelivery: o.expectedDelivery,
+    notes: o.notes,
     shutters: o.shutters,
     items: o.items.map((i) => ({
       position: i.position,
@@ -49,10 +56,22 @@ export function toShare(o: OrderDetail): OrderShare {
 }
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const phone = (p: string) => (p.length === 10 ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
+const person = (name: string | null, number: string | null) => [name, number && phone(number)].filter(Boolean).join(" · ");
 
-/** The WhatsApp message: the DWG details as text, then the link to the drawings and live view. */
+/** The WhatsApp message: the order's details as text (only the fields filled in), then the link. */
 export function shareMessage(s: OrderShare, url: string): string {
-  const head = [`*${s.code}* · DWG`, [s.vendorName, s.projectName, s.location].filter(Boolean).join(" · "), `Ordered ${day(s.orderDate)}${s.expectedDelivery ? ` · Delivery ${day(s.expectedDelivery)}` : ""}`];
+  const source = [SOURCE_LABELS[s.source], sourceDetailLabel(s.source, s.sourceDetail)].filter(Boolean).join(" · ");
+  const head = [
+    `*${s.code}* · DWG`,
+    `Firm: ${s.vendorName}`,
+    person(s.customerName, s.customerPhone) && `Customer: ${person(s.customerName, s.customerPhone)}`,
+    s.projectName && `Project: ${s.projectName}`,
+    s.location && `Location: ${s.location}`,
+    person(s.pmName, s.pmPhone) && `Project manager: ${person(s.pmName, s.pmPhone)}`,
+    `Came from: ${source}`,
+    `Ordered ${day(s.orderDate)}${s.expectedDelivery ? ` · Delivery ${day(s.expectedDelivery)}` : ""}`,
+  ].filter(Boolean);
   const items = s.items.map((i) =>
     [
       `*Item ${i.position} · ${i.orderType}*`,
@@ -63,5 +82,5 @@ export function shareMessage(s: OrderShare, url: string): string {
       `Divider: ${i.divider}${i.family === "profile_shutter" ? ` · Hinges: ${i.hingeHoles}` : ""}`,
     ].join("\n"),
   );
-  return [head.join("\n"), ...items, `Drawings and live view:\n${url}`].join("\n\n");
+  return [head.join("\n"), ...items, s.notes && `Notes: ${s.notes}`, `Drawings and live view:\n${url}`].filter(Boolean).join("\n\n");
 }
