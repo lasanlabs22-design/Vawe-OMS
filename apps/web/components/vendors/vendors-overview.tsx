@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ComponentType, type ReactNode } from "react";
-import { BellRing, CalendarRange, Clock3, Coins, Handshake, IndianRupee, PieChart, Plus, ShieldCheck, TrendingDown, Trophy, UserPlus, Users, Wallet, X } from "lucide-react";
-import { PAYMENT_TERM_LABELS, PAYMENT_TERMS, VENDOR_WIDGETS, type Followup, type VendorListItem, type VendorWidget } from "@vawe/shared";
+import { useState, type ReactNode } from "react";
+import { BellRing, CalendarRange, Clock3, Coins, Handshake, IndianRupee, PieChart, ShieldCheck, TrendingDown, Trophy, UserPlus, Users, Wallet } from "lucide-react";
+import { PAYMENT_TERM_LABELS, PAYMENT_TERMS, WIDGETS, type Followup, type VendorListItem, type VendorWidget } from "@vawe/shared";
 import { BarList, change, CountUp } from "../charts";
-import { Alert, Badge, Button, Dialog } from "../ui";
+import { Badge } from "../ui";
 import { Donut, RadialBars, Ring, SegmentedBar, SplitBars, VizCard, Waffle } from "../viz";
+import { WidgetSection, type WidgetMeta } from "../widgets";
 import { HealthBadge } from "./vendor-bits";
-import { api, ApiFailure } from "@/lib/client-api";
 import { cx } from "@/lib/cx";
 import { dayLabel, todayIST } from "@/lib/dates";
 import { money, moneyShort } from "@/lib/format";
@@ -29,22 +29,6 @@ export function VendorsOverview({ vendors, followups, widgets: saved }: { vendor
   const today = todayIST();
   // Health, terms and pricing describe real firms; the walk-in account is left out of those.
   const firms = vendors.filter((v) => v.isActive && !v.isWalkIn);
-  const [widgets, setWidgets] = useState(saved);
-  const [picking, setPicking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save(next: VendorWidget[]) {
-    const before = widgets;
-    setWidgets(next);
-    setError(null);
-    try {
-      await api("PUT", "/auth/vendor-widgets", { widgets: next });
-    } catch (e) {
-      setWidgets(before);
-      setError(e instanceof ApiFailure ? e.message : "Couldn't save your widgets. Try again.");
-    }
-  }
-  const remaining = VENDOR_WIDGETS.filter((w) => !widgets.includes(w));
 
   return (
     <>
@@ -56,70 +40,14 @@ export function VendorsOverview({ vendors, followups, widgets: saved }: { vendor
         <MonthCompare firms={firms} today={today} className="lg:col-span-3" />
       </div>
 
-      <section className="mt-10">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-semibold tracking-tight">Widgets</h2>
-            <p className="text-[13px] text-ink-3">More cards for this page. What you add here only changes your own view.</p>
-          </div>
-          {remaining.length > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => setPicking(true)}>
-              <Plus size={15} /> Add widget
-            </Button>
-          )}
-        </div>
-        {error && (
-          <div className="mb-4">
-            <Alert>{error}</Alert>
-          </div>
-        )}
-        {widgets.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => setPicking(true)}
-            className="flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-line px-4 py-10 text-sm text-ink-3 transition-colors hover:border-ink-3 hover:text-ink-2"
-          >
-            <Plus size={18} />
-            Add a widget: payment health, who owes the most, follow-ups and more
-          </button>
-        ) : (
-          // Two to a row: a third of the page is too narrow for the terms and pricing legends.
-          <div className="grid gap-5 md:grid-cols-2">
-            {widgets.map((w) => (
-              <Widget key={w} id={w} vendors={vendors} firms={firms} followups={followups} today={today} onRemove={() => save(widgets.filter((x) => x !== w))} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <Dialog open={picking} onClose={() => setPicking(false)} title="Add a widget" description="Pick a card to show under Widgets. Remove it any time with its ✕.">
-        <ul className="divide-y divide-line">
-          {remaining.map((w) => {
-            const m = WIDGETS[w];
-            return (
-              <li key={w}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPicking(false);
-                    save([...widgets, w]);
-                  }}
-                  className="flex w-full items-start gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-surface-2"
-                >
-                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg" style={{ background: `color-mix(in oklab, ${m.tone} 14%, var(--surface))`, color: m.tone }}>
-                    <m.icon size={16} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{m.title}</span>
-                    <span className="block text-[13px] text-ink-3">{m.about}</span>
-                  </span>
-                  <Plus size={16} className="mt-1 shrink-0 text-ink-3" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </Dialog>
+      <WidgetSection
+        page="vendors"
+        all={WIDGETS.vendors}
+        saved={saved}
+        meta={WIDGET_META}
+        render={(id) => <WidgetBody id={id} vendors={vendors} firms={firms} followups={followups} today={today} />}
+        emptyHint="payment health, who owes the most, follow-ups and more"
+      />
     </>
   );
 }
@@ -334,7 +262,7 @@ function MonthCompare({ firms, today, className }: { firms: VendorListItem[]; to
 
 // ---------- Widgets ----------
 
-const WIDGETS: Record<VendorWidget, { title: string; subtitle: string; about: string; icon: ComponentType<{ size?: number }>; tone: string }> = {
+const WIDGET_META: Record<VendorWidget, WidgetMeta> = {
   owed: { title: "Owed to Vawe", subtitle: "Across every vendor", about: "Outstanding, overdue and open follow-ups in one card.", icon: IndianRupee, tone: "var(--chart-1)" },
   "payment-health": { title: "Payment health", subtitle: "One square per vendor", about: "Every vendor as a square, coloured by how they pay.", icon: Handshake, tone: "var(--chart-3)" },
   "on-time": { title: "Paying on time", subtitle: "Vendors with something due", about: "Share of vendors paying on time, with watch and at-risk counts.", icon: ShieldCheck, tone: "var(--good)" },
@@ -345,25 +273,6 @@ const WIDGETS: Record<VendorWidget, { title: string; subtitle: string; about: st
   terms: { title: "Payment terms", subtitle: "Vendors on each term", about: "How many vendors are on each payment term.", icon: Coins, tone: "var(--chart-4)" },
   pricing: { title: "Pricing model", subtitle: "How each vendor is priced", about: "Vendors priced per square foot vs per running foot.", icon: PieChart, tone: "var(--chart-1)" },
 };
-
-function Widget({ id, vendors, firms, followups, today, onRemove }: { id: VendorWidget; vendors: VendorListItem[]; firms: VendorListItem[]; followups: Followup[]; today: string; onRemove: () => void }) {
-  const m = WIDGETS[id];
-  return (
-    <VizCard
-      icon={m.icon}
-      tone={m.tone}
-      title={m.title}
-      subtitle={m.subtitle}
-      action={
-        <button type="button" onClick={onRemove} aria-label={`Remove ${m.title}`} title="Remove widget" className="-mr-1 -mt-1 rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink">
-          <X size={16} />
-        </button>
-      }
-    >
-      <WidgetBody id={id} vendors={vendors} firms={firms} followups={followups} today={today} />
-    </VizCard>
-  );
-}
 
 function WidgetBody({ id, vendors, firms, followups, today }: { id: VendorWidget; vendors: VendorListItem[]; firms: VendorListItem[]; followups: Followup[]; today: string }) {
   const byHealth = (h: (typeof HEALTH_ORDER)[number]) => firms.filter((v) => v.stats.health === h).length;

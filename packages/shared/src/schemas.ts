@@ -72,13 +72,25 @@ export const profileSchema = z.object({
   emergencyPhone: optionalPhone,
 });
 
-/** The optional cards a person can add to the Vendors overview with "Add widget". */
-export const VENDOR_WIDGETS = ["owed", "payment-health", "on-time", "followups", "owing", "buyers", "quiet", "terms", "pricing"] as const;
-export type VendorWidget = (typeof VENDOR_WIDGETS)[number];
+/** The optional cards a person can add to a dashboard page with "Add widget", per page. */
+export const WIDGETS = {
+  vendors: ["owed", "payment-health", "on-time", "followups", "owing", "buyers", "quiet", "terms", "pricing"],
+  sales: ["month-hero", "by-month", "calendar", "what-sold"],
+} as const;
+export type WidgetPage = keyof typeof WIDGETS;
+export const WIDGET_PAGES = Object.keys(WIDGETS) as WidgetPage[];
+export type PageWidget<P extends WidgetPage> = (typeof WIDGETS)[P][number];
+export type VendorWidget = PageWidget<"vendors">;
+export type SalesWidget = PageWidget<"sales">;
+export type SavedWidgets = { [P in WidgetPage]: PageWidget<P>[] };
 
-export const vendorWidgetsSchema = z.object({
-  widgets: z.array(z.enum(VENDOR_WIDGETS)).max(VENDOR_WIDGETS.length).refine((w) => new Set(w).size === w.length, "Each widget only once"),
-});
+export const widgetsSchema = (page: WidgetPage) =>
+  z.object({
+    widgets: z
+      .array(z.enum(WIDGETS[page]))
+      .max(WIDGETS[page].length)
+      .refine((w) => new Set(w).size === w.length, "Each widget only once"),
+  });
 
 export const updateUserSchema = z.object({
   name: z.string().trim().min(2, "Enter their name").max(120).optional(),

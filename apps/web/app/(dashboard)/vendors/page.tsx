@@ -57,7 +57,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
       <Tabs tabs={TABS} value={tab} />
 
       <PendingFrame>
-        {tab === "overview" && <VendorsOverview vendors={all} followups={open} widgets={me.vendorWidgets} />}
+        {tab === "overview" && <VendorsOverview vendors={all} followups={open} widgets={me.widgets.vendors} />}
 
         {tab === "all" && (
           <>

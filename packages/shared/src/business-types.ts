@@ -435,6 +435,18 @@ export interface SalesOverview {
   lastMonthToDate: { orders: number; value: number };
   daily: SalesPoint[];
   monthly: { month: string; orders: number; value: number }[];
+  /** Each of the 3 months before, up to the same day of the month as `thisMonth`. */
+  prevToDate: { month: string; orders: number; value: number }[];
+}
+
+/** Where open orders stand right now, and the selected month's orders as a funnel. */
+export interface SalesPipeline {
+  /** Orders waiting for the customer to confirm the estimate, longest waiting first. */
+  estimates: { id: string; code: string; name: string; value: number; waitingDays: number }[];
+  /** The month's orders by how far they have got. Each step counts the orders at or past it. */
+  funnel: { newLeads: number; dwgConfirmed: number; estimateConfirmed: number; advanceReceived: number; delivered: number; cancelled: number };
+  /** Vendors with 3+ orders in the last 90 days who are now well past their usual gap. */
+  quietRegulars: { id: string; name: string; orders90: number; usualGap: number; daysSince: number; lastOrderDate: string }[];
 }
 
 export interface SalesRange {

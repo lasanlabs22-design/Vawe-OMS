@@ -1,4 +1,4 @@
-import type { BloodGroup, Permissions, Role, VendorWidget } from "@vawe/shared";
+import type { BloodGroup, Permissions, Role, SavedWidgets } from "@vawe/shared";
 
 export type Scope = "app" | "ops";
 
@@ -18,7 +18,7 @@ export interface AuthedUser {
   role: Role;
   permissions: Permissions;
   mustChangePassword: boolean;
-  vendorWidgets: VendorWidget[];
+  widgets: SavedWidgets;
 }
 
 export type AppEnv = {

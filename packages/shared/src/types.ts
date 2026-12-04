@@ -1,5 +1,5 @@
 import type { Access, Module, Permissions, Role } from "./access";
-import type { BloodGroup, VendorWidget } from "./schemas";
+import type { BloodGroup, SavedWidgets } from "./schemas";
 
 export interface Profile {
   name: string;
@@ -23,8 +23,8 @@ export interface Me extends Profile {
   /** Catalogue & prices: admins with Catalogue & prices access only. */
   settings: Access;
   mustChangePassword: boolean;
-  /** Cards this person added to the Vendors overview. */
-  vendorWidgets: VendorWidget[];
+  /** Cards this person added to each dashboard page. */
+  widgets: SavedWidgets;
 }
 
 /** A row in the ops team list. */

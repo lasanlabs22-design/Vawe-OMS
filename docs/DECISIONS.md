@@ -104,6 +104,12 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | Funnel | Orders and value split by source and sub-source (no enquiry stage) |
 | Social media | Platform plus format: Instagram reel or ad, Facebook reel or ad, Google ad or search |
 | "Product" | Order type, switchable to frame, glass or handle |
+| Dashboard cards (client request, 4 Dec) | Always shown on "This month": current month vs last 3 months, estimations to be confirmed, lead funnel, sales coming from, regular vendors not giving orders, product level orders. The earlier cards (sales this month, month by month, orders on each day, what sold) are widgets, saved per person like the Vendors page |
+| Current month vs last 3 months | This month so far against the **average** of the 3 months before, each counted up to the same day of the month (user's choice) |
+| Estimations to be confirmed | Orders now at "Waiting for estimate confirmation", with days since they reached it. Not tied to the picked month |
+| Lead funnel | There is no separate leads list: every order placed in the month is a new lead. Each step counts the orders at or past it, by where they stand now: DWG confirmed, estimate confirmed, advance received, delivered. Cancelled orders count only as leads and as cancelled |
+| Regular vendor not giving orders | Regular: 3+ orders in the last 90 days. Flagged when the days since their last order are more than twice their usual gap between orders, and at least 14. A vendor quiet for over 90 days stops counting as regular; the Vendors "Gone quiet" widget still shows them |
+| Product level orders | Orders per order type in the month; the ones with no orders are listed in one line |
 
 ## Not built yet (waiting on the client)
 
