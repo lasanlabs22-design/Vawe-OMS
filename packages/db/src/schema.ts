@@ -42,9 +42,10 @@ export const users = pgTable(
     emergencyRelation: text("emergency_relation"),
     emergencyPhone: text("emergency_phone"),
     role: userRole("role").notNull().default("staff"),
-    // Extra cards each person added to the Vendors overview and the Sales page, in the order added.
+    // Extra cards each person added to the Vendors overview, the Sales page and the Overview, in the order added.
     vendorWidgets: text("vendor_widgets").array().notNull().default(sql`'{}'::text[]`),
     salesWidgets: text("sales_widgets").array().notNull().default(sql`'{}'::text[]`),
+    overviewWidgets: text("overview_widgets").array().notNull().default(sql`'{}'::text[]`),
     passwordHash: text("password_hash").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     // Set whenever someone else chose the password (new account, admin reset).

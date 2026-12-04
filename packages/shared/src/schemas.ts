@@ -76,12 +76,14 @@ export const profileSchema = z.object({
 export const WIDGETS = {
   vendors: ["owed", "payment-health", "on-time", "followups", "owing", "buyers", "quiet", "terms", "pricing"],
   sales: ["month-hero", "by-month", "calendar", "what-sold"],
+  overview: ["sales-month", "where-orders", "production-flow", "collected", "order-activity", "owed-by-age", "vendor-health", "stock"],
 } as const;
 export type WidgetPage = keyof typeof WIDGETS;
 export const WIDGET_PAGES = Object.keys(WIDGETS) as WidgetPage[];
 export type PageWidget<P extends WidgetPage> = (typeof WIDGETS)[P][number];
 export type VendorWidget = PageWidget<"vendors">;
 export type SalesWidget = PageWidget<"sales">;
+export type OverviewWidget = PageWidget<"overview">;
 export type SavedWidgets = { [P in WidgetPage]: PageWidget<P>[] };
 
 export const widgetsSchema = (page: WidgetPage) =>

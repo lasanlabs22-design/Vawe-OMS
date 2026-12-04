@@ -106,7 +106,7 @@ export function authRoutes(scope: Scope) {
     return c.json({ ok: true });
   });
 
-  // Which extra cards this person shows on a dashboard page (vendors, sales). Only changes their own view.
+  // Which extra cards this person shows on a dashboard page (vendors, sales, overview). Only changes their own view.
   r.put("/widgets/:page", requireSession(scope), async (c) => {
     const me = c.get("user");
     const page = c.req.param("page") as WidgetPage;
@@ -115,7 +115,7 @@ export function authRoutes(scope: Scope) {
     const db = await getDb();
     await db
       .update(users)
-      .set({ ...(page === "vendors" ? { vendorWidgets: widgets } : { salesWidgets: widgets }), updatedAt: new Date() })
+      .set({ ...(page === "vendors" ? { vendorWidgets: widgets } : page === "sales" ? { salesWidgets: widgets } : { overviewWidgets: widgets }), updatedAt: new Date() })
       .where(eq(users.id, me.id));
     return c.json({ widgets });
   });

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, UserRound } from "lucide-react";
 import { LoadError } from "@/components/no-access";
+import { OverviewTopBar } from "@/components/overview/overview-top-bar";
 import { OverviewView, type OverviewData } from "@/components/overview/overview-view";
+import { PendingFrame, UrlStateProvider } from "@/components/url-state";
+import { isDay, monthStart, todayIST } from "@/lib/dates";
 import { apiGet, requireMe } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -14,19 +17,22 @@ function greeting(): string {
   return "Good evening";
 }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const me = await requireMe();
-  const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
+  const sp = await searchParams;
   const profileIncomplete = !me.phone || !me.bloodGroup || !me.emergencyPhone || !me.photoUrl;
-  const res = await apiGet<OverviewData>("/v1/overview");
+  const today = todayIST();
+  // The API checks and clamps the range; it sends back the one it used.
+  const qs = new URLSearchParams({ from: isDay(sp.from) ? sp.from : monthStart(today), to: isDay(sp.to) ? sp.to : today });
+  const res = await apiGet<OverviewData>(`/v1/overview?${qs}`);
 
   return (
-    <>
-      <div className="mb-7">
-        <p className="text-sm text-ink-3">{today}</p>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-tight sm:text-[32px]">
+    <UrlStateProvider>
+      <div className="mb-7 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <h1 className="text-[28px] font-semibold tracking-tight sm:text-[32px]">
           {greeting()}, {me.name.split(" ")[0]}
         </h1>
+        {res.ok && <OverviewTopBar from={res.data.range.from} to={res.data.range.to} delayed={res.data.orders?.delayed ?? null} />}
       </div>
 
       {profileIncomplete && (
@@ -42,7 +48,13 @@ export default async function OverviewPage() {
         </Link>
       )}
 
-      {res.ok ? <OverviewView data={res.data} /> : <LoadError message={res.error.error} />}
-    </>
+      {res.ok ? (
+        <PendingFrame>
+          <OverviewView data={res.data} widgets={me.widgets.overview} />
+        </PendingFrame>
+      ) : (
+        <LoadError message={res.error.error} />
+      )}
+    </UrlStateProvider>
   );
 }
