@@ -34,8 +34,14 @@ export interface OverviewData {
     daily: { date: string; value: number }[];
     /** Orders placed in the picked range, against the period before it. */
     inRange: { orders: number; value: number; prevOrders: number; prevValue: number };
-    /** The range per day, or per week (Monday start) when it is longer than 62 days. */
-    series: { bucket: "day" | "week"; points: { from: string; orders: number; value: number }[] };
+    /**
+     * The range per day, or per 7 days when it is longer than 62 days, each with the matching point of
+     * the period before. A month so far also lists the rest of the month, marked `future`.
+     */
+    series: {
+      bucket: "day" | "week";
+      points: { from: string; future: boolean; orders: number; value: number; prevFrom: string | null; prevOrders: number; prevValue: number }[];
+    };
   };
   finance?: {
     receivable: number;
@@ -163,21 +169,37 @@ overviewRoutes.get("/overview", async (c) => {
 
     const between = (fromD: string, toD: string) => and(ne(orders.stage, "cancelled"), gte(orders.orderDate, fromD), sql`${orders.orderDate} <= ${toD}`);
     const count = sql<number>`count(*)`.mapWith(Number);
-    const [inRange, prevRange, rangeDays] = await Promise.all([
+    const perDayIn = (fromD: string, toD: string) =>
+      db.select({ date: orders.orderDate, n: count, v: valueSql }).from(orders).where(between(fromD, toD)).groupBy(orders.orderDate);
+    const [inRange, prevRange, rangeDays, prevDays] = await Promise.all([
       db.select({ n: count, v: valueSql }).from(orders).where(between(rangeFrom, rangeTo)),
       db.select({ n: count, v: valueSql }).from(orders).where(between(before.from, before.to)),
-      db.select({ date: orders.orderDate, n: count, v: valueSql }).from(orders).where(between(rangeFrom, rangeTo)).groupBy(orders.orderDate),
+      perDayIn(rangeFrom, rangeTo),
+      perDayIn(before.from, before.to),
     ]);
-    const byDay = new Map(rangeDays.map((r) => [r.date, r]));
-    const days = eachDay(rangeFrom, rangeTo);
+    const cur = new Map(rangeDays.map((r) => [r.date, r]));
+    const old = new Map(prevDays.map((r) => [r.date, r]));
+    // A month so far runs on to the month's end, those days left empty.
+    const monthView = rangeFrom.endsWith("-01") && rangeTo.slice(0, 7) === rangeFrom.slice(0, 7);
+    const days = eachDay(rangeFrom, monthView ? monthBounds(rangeFrom.slice(0, 7)).to : rangeTo);
+    const prevList = eachDay(before.from, before.to);
     const weekly = days.length > 62;
-    const points: { from: string; orders: number; value: number }[] = [];
-    for (const d of days) {
-      // Weeks start on Monday; the first one may be partial.
-      if (!weekly || points.length === 0 || new Date(`${d}T00:00:00Z`).getUTCDay() === 1) points.push({ from: d, orders: 0, value: 0 });
-      const p = points[points.length - 1]!;
-      p.orders += byDay.get(d)?.n ?? 0;
-      p.value += byDay.get(d)?.v ?? 0;
+    const size = weekly ? 7 : 1;
+    const total = (m: typeof cur, list: string[], key: "n" | "v") => list.reduce((s, d) => s + (m.get(d)?.[key] ?? 0), 0);
+    const points: NonNullable<OverviewData["sales"]>["series"]["points"] = [];
+    // The period before lines up point by point: day 1 with day 1, week 1 with week 1.
+    for (let i = 0; i < days.length; i += size) {
+      const span = days.slice(i, i + size);
+      const prevSpan = prevList.slice(i, i + size);
+      points.push({
+        from: span[0]!,
+        future: span[0]! > rangeTo,
+        orders: total(cur, span, "n"),
+        value: Math.round(total(cur, span, "v")),
+        prevFrom: prevSpan[0] ?? null,
+        prevOrders: total(old, prevSpan, "n"),
+        prevValue: Math.round(total(old, prevSpan, "v")),
+      });
     }
 
     data.sales = {
@@ -187,7 +209,7 @@ overviewRoutes.get("/overview", async (c) => {
       lastMonthTotal: Math.round(await sum(prev.from, prev.to)),
       daily: eachDay(from, today).map((date) => ({ date, value: Math.round(map.get(date) ?? 0) })),
       inRange: { orders: inRange[0]?.n ?? 0, value: Math.round(inRange[0]?.v ?? 0), prevOrders: prevRange[0]?.n ?? 0, prevValue: Math.round(prevRange[0]?.v ?? 0) },
-      series: { bucket: weekly ? "week" : "day", points: points.map((p) => ({ ...p, value: Math.round(p.value) })) },
+      series: { bucket: weekly ? "week" : "day", points },
     };
   }
 

@@ -1,15 +1,16 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, BarChart3, Boxes, CalendarDays, Clock3, Factory, Handshake, PackageSearch, PieChart, TrendingUp, Wallet } from "lucide-react";
 import { STAGE_LABELS, UNIT_LABELS, WIDGETS, type InventoryUnit, type OrderStage, type OverviewWidget } from "@vawe/shared";
 import { change, CountUp } from "../charts";
 import { MonthHero } from "../sales/month-hero";
-import { BulletList, CalendarHeatmap, DailyBars, Donut, Ring, SegmentedBar, StageFlow, VizCard, Waffle } from "../viz";
+import { BulletList, CalendarHeatmap, Donut, PairedColumns, Ring, SegmentedBar, StageFlow, VizCard, Waffle } from "../viz";
 import { WidgetSection, type WidgetMeta } from "../widgets";
 import { rangeLabel, type DelayedOrder } from "./overview-top-bar";
 import { cx } from "@/lib/cx";
-import { dayLabel, dayLong, monthStart, todayIST } from "@/lib/dates";
+import { dayLabel, dayLong, monthLong, monthStart, todayIST } from "@/lib/dates";
 import { moneyShort } from "@/lib/format";
 
 export interface OverviewData {
@@ -31,7 +32,10 @@ export interface OverviewData {
     lastMonthTotal: number;
     daily: { date: string; value: number }[];
     inRange: { orders: number; value: number; prevOrders: number; prevValue: number };
-    series: { bucket: "day" | "week"; points: { from: string; orders: number; value: number }[] };
+    series: {
+      bucket: "day" | "week";
+      points: { from: string; future: boolean; orders: number; value: number; prevFrom: string | null; prevOrders: number; prevValue: number }[];
+    };
   };
   finance?: { receivable: number; overdue: number; collectedThisMonth: number; receivedInRange: number; aging: { label: string; amount: number }[] };
   vendor?: { openFollowups: number; health: { good: number; watch: number; at_risk: number; new: number }; tiles: { name: string; health: "good" | "watch" | "at_risk" | "new" }[] };
@@ -126,7 +130,13 @@ function OrdersVsValue({ sales, range }: { sales: NonNullable<OverviewData["sale
   const thisMonth = range.from === monthStart(todayIST()) && range.to === todayIST();
   const { inRange: r, series } = sales;
   const weekly = series.bucket === "week";
-  const pointTitle = (from: string) => (weekly ? `Week of ${dayLong(from)}` : dayLong(from));
+  // A month so far or a whole month is set against the same days of last month.
+  const monthView = range.from.endsWith("-01") && range.from.slice(0, 7) === range.to.slice(0, 7);
+  const title = (from: string) => (weekly ? `7 days from ${dayLong(from)}` : dayLong(from));
+  const n = series.points.length;
+  const ticks = [...new Set([0, 1, 2, 3, 4].map((k) => Math.round((k * (n - 1)) / 4)))];
+  const avg = r.orders ? r.value / r.orders : 0;
+  const prevAvg = r.prevOrders ? r.prevValue / r.prevOrders : 0;
   return (
     <VizCard
       icon={BarChart3}
@@ -136,42 +146,48 @@ function OrdersVsValue({ sales, range }: { sales: NonNullable<OverviewData["sale
       className="lg:col-span-4"
       action={<More href="/sales" />}
     >
-      <div className="grid gap-6 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-1 sm:content-start">
-          <div>
-            <dt className="text-[12.5px] text-ink-3">Orders</dt>
-            <dd className="mt-1">
-              <CountUp value={r.orders} className="block text-[2rem] leading-none font-semibold tracking-tight tabular-nums" />
-              <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
-                <Change now={r.orders} before={r.prevOrders} /> from {r.prevOrders}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[12.5px] text-ink-3">Order value</dt>
-            <dd className="mt-1">
-              <CountUp value={r.value} format="moneyShort" className="block text-[2rem] leading-none font-semibold tracking-tight tabular-nums" />
-              <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
-                <Change now={r.value} before={r.prevValue} /> from {moneyShort(r.prevValue)}
-              </span>
-            </dd>
-          </div>
-          <div className="col-span-2 border-t border-line pt-3 text-[13px] sm:col-span-1">
-            <span className="text-ink-3">Average order</span> <span className="font-semibold">{r.orders ? moneyShort(r.value / r.orders) : "None yet"}</span>
-          </div>
-        </dl>
-        <div className="min-w-0 space-y-4">
-          <div>
-            <p className="mb-2 text-[12.5px] text-ink-3">Orders per {weekly ? "week" : "day"}</p>
-            <DailyBars days={series.points.map((p) => ({ label: dayLabel(p.from), title: pointTitle(p.from), value: p.orders }))} color="var(--chart-4)" height={84} />
-          </div>
-          <div>
-            <p className="mb-2 text-[12.5px] text-ink-3">Order value per {weekly ? "week" : "day"}, before GST</p>
-            <DailyBars days={series.points.map((p) => ({ label: dayLabel(p.from), title: pointTitle(p.from), value: p.value }))} format={moneyShort} height={84} />
-          </div>
-        </div>
-      </div>
+      <dl className="mb-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+        <Figure label="Orders" now={<CountUp value={r.orders} />} change={<Change now={r.orders} before={r.prevOrders} />} before={String(r.prevOrders)} />
+        <Figure label="Order value" now={<CountUp value={r.value} format="moneyShort" />} change={<Change now={r.value} before={r.prevValue} />} before={moneyShort(r.prevValue)} />
+        <Figure
+          label="Average order"
+          now={r.orders ? <CountUp value={avg} format="moneyShort" /> : "None"}
+          change={r.orders ? <Change now={avg} before={prevAvg} /> : null}
+          before={prevAvg ? moneyShort(prevAvg) : "none"}
+        />
+      </dl>
+      <p className="mb-1 text-[12.5px] text-ink-3">Order value per {weekly ? "7 days" : "day"}, before GST</p>
+      <PairedColumns
+        points={series.points.map((p) => ({
+          label: dayLabel(p.from),
+          title: title(p.from),
+          prevTitle: p.prevFrom ? title(p.prevFrom) : null,
+          value: p.value,
+          prev: p.prevValue,
+          count: p.orders,
+          prevCount: p.prevOrders,
+          future: p.future,
+        }))}
+        ticks={ticks}
+        nowLabel={monthView ? monthLong(range.from.slice(0, 7)) : rangeLabel(range.from, range.to)}
+        prevLabel={monthView ? `Same day of ${monthLong(range.prevFrom.slice(0, 7))}` : `Same point, ${rangeLabel(range.prevFrom, range.prevTo)}`}
+        format={moneyShort}
+      />
     </VizCard>
+  );
+}
+
+function Figure({ label, now, change, before }: { label: string; now: ReactNode; change: ReactNode; before: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[12.5px] text-ink-3">{label}</dt>
+      <dd className="mt-1">
+        <span className="block text-[1.9rem] leading-none font-semibold tracking-tight tabular-nums">{now}</span>
+        <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
+          {change} vs {before}
+        </span>
+      </dd>
+    </div>
   );
 }
 

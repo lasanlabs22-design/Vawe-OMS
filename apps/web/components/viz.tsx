@@ -605,6 +605,132 @@ export function DailyBars({
   );
 }
 
+// ---------- Columns against the period before ----------
+
+/**
+ * One column per day (or week) in front of a faint column for the matching point of the period
+ * before, both on one scale. The count is written above each column; hover or tap a column for both
+ * periods. Points still to come keep their place on the axis but stay empty.
+ */
+export function PairedColumns({
+  points,
+  ticks,
+  nowLabel,
+  prevLabel,
+  color = "var(--chart-1)",
+  height = 210,
+  format = (n) => n.toLocaleString("en-IN"),
+}: {
+  points: { label: string; title: string; prevTitle: string | null; value: number; prev: number; count: number; prevCount: number; future: boolean }[];
+  /** Which points get a label under the axis. */
+  ticks: number[];
+  nowLabel: string;
+  prevLabel: string;
+  color?: string;
+  height?: number;
+  format?: (n: number) => string;
+}) {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const n = points.length;
+  const max = Math.max(1, ...points.map((p) => Math.max(p.value, p.prev)));
+  const at = (i: number) => ((i + 0.5) / n) * 100;
+  const h = hover !== null ? points[hover] : null;
+  const orders = (c: number) => `${c} order${c === 1 ? "" : "s"}`;
+  // Room above the tallest column for its count.
+  const head = 18;
+
+  return (
+    <div ref={ref}>
+      <div className="relative" style={{ height }} role="img" aria-label={`${nowLabel} against ${prevLabel}, highest ${format(max)}`}>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-line" style={{ top: head }} />
+        <span aria-hidden className="pointer-events-none absolute right-0 rounded bg-surface pl-1.5 text-[10.5px] text-ink-3 tabular-nums" style={{ top: head - 7 }}>
+          {format(max)}
+        </span>
+        <div className="absolute inset-x-0 bottom-0 flex items-end gap-[3px]" style={{ top: head }}>
+          {points.map((p, i) => {
+            const dim = hover !== null && hover !== i;
+            return (
+              <div
+                key={p.title}
+                className="relative flex h-full min-w-0 flex-1 items-end justify-center"
+                onPointerEnter={() => !p.future && setHover(i)}
+                onPointerLeave={() => setHover(null)}
+              >
+                {p.prev > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute bottom-0 w-full max-w-[22px] rounded-t-[4px]"
+                    style={{
+                      height: seen ? `${(p.prev / max) * 100}%` : "0%",
+                      background: "color-mix(in oklab, var(--ink-3) 18%, transparent)",
+                      opacity: dim ? 0.5 : 1,
+                      transition: `height 900ms ${EASE} ${i * 14}ms, opacity 150ms`,
+                    }}
+                  />
+                )}
+                {p.value > 0 ? (
+                  <span
+                    className="relative w-[60%] max-w-[13px] rounded-t-[4px] rounded-b-[1px]"
+                    style={{
+                      height: seen ? `${Math.max(2, (p.value / max) * 100)}%` : "0%",
+                      background: `linear-gradient(180deg, ${color}, color-mix(in oklab, ${color} 60%, var(--surface)))`,
+                      opacity: dim ? 0.35 : 1,
+                      transition: `height 900ms ${EASE} ${i * 14}ms, opacity 150ms`,
+                    }}
+                  >
+                    <span className={cx("absolute bottom-full left-1/2 mb-1 hidden -translate-x-1/2 text-[10.5px] font-semibold tabular-nums transition-opacity sm:block", seen ? "opacity-100" : "opacity-0")}>
+                      {p.count}
+                    </span>
+                  </span>
+                ) : (
+                  !p.future && <span aria-hidden className="relative mb-[-2px] size-1 rounded-full bg-line" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {h && (
+          <div
+            className={cx(
+              "pointer-events-none absolute top-0 z-20 rounded-lg bg-solid px-2.5 py-1.5 text-[12px] whitespace-nowrap text-on-solid shadow-lg",
+              hover! < n * 0.25 ? "translate-x-0" : hover! > n * 0.75 ? "-translate-x-full" : "-translate-x-1/2",
+            )}
+            style={{ left: `${at(hover!)}%` }}
+          >
+            <p>
+              <span className="opacity-70">{h.title}</span>
+              <span className="ml-2 font-semibold tabular-nums">{h.count ? `${orders(h.count)} · ${format(h.value)}` : "No orders"}</span>
+            </p>
+            {h.prevTitle && (
+              <p className="mt-0.5 opacity-70">
+                {h.prevTitle}
+                <span className="ml-2 tabular-nums">{h.prevCount ? `${orders(h.prevCount)} · ${format(h.prev)}` : "No orders"}</span>
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="relative mt-2 h-4 border-t border-line text-[11px] text-ink-3">
+        {ticks.map((i) => (
+          <span key={i} className={cx("absolute top-1 whitespace-nowrap", i === 0 ? "left-0" : i === n - 1 ? "right-0" : "-translate-x-1/2")} style={i !== 0 && i !== n - 1 ? { left: `${at(i)}%` } : undefined}>
+            {points[i]!.label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px] text-ink-2">
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="h-2.5 w-1.5 rounded-[2px]" style={{ background: color }} /> {nowLabel}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="h-2.5 w-3 rounded-[2px]" style={{ background: "color-mix(in oklab, var(--ink-3) 18%, transparent)" }} /> {prevLabel}
+        </span>
+        <span className="hidden text-ink-3 sm:inline">Number on a column: orders</span>
+      </div>
+    </div>
+  );
+}
+
 // ---------- Month calendar ----------
 
 /**
