@@ -111,6 +111,19 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | Regular vendor not giving orders | Regular: 3+ orders in the last 90 days. Flagged when the days since their last order are more than twice their usual gap between orders, and at least 14. A vendor quiet for over 90 days stops counting as regular; the Vendors "Gone quiet" widget still shows them |
 | Product level orders | Orders per order type in the month; the ones with no orders are listed in one line |
 
+## Overview (main dashboard)
+
+| Question | Default used |
+| --- | --- |
+| Cards (client request, 4 Dec) | Always shown: production status, procurement, finance (amount received vs amount to be received), current month orders vs order value. The earlier cards (sales this month, where orders are, production flow, collected this month, order activity, money owed by age, vendor payment health, stock levels) are widgets, saved per person like Sales and Vendors |
+| Top right | Today's date and the time (India time), the range picker, and the delayed orders count, which opens the list |
+| Range | Defaults to this month so far. Presets: this month, last 30 days, last 90 days, or any dates up to a year. It changes the orders vs order value card and "Received". Production status, procurement, "To be received" and delayed orders always show today |
+| Orders vs order value | Orders placed in the range (not cancelled), their value before GST and the average order. Compared with the same days of last month when the range is a month so far or a whole month, otherwise with the same number of days just before it. Drawn as two running totals side by side, orders and order value (user's choice): this period as a filled area up to today, the period before as a dashed line. A month so far is drawn over the whole month against the whole of last month, so the dashed line shows what is left to beat |
+| Received vs to be received | Received: payments dated in the range. To be received: everything vendors owe today, with the overdue part shown under it |
+| Production status | Orders at each production step (In production to Route planning), plus dispatched, past their delivery date and on hold within production |
+| Procurement | Orders on hold for procurement, longest held first, and the stock lines at or under their reorder level |
+| Delayed order | Not dispatched yet and past its expected delivery date |
+
 ## Not built yet (waiting on the client)
 
 - **Email one-time codes, password-reset emails and payment reminders:** waiting on Resend and domain DNS.

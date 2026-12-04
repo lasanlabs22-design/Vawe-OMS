@@ -64,6 +64,13 @@
       "when": 1796366656157,
       "tag": "0008_skinny_sunset_bain",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796375372376,
+      "tag": "0009_fuzzy_wallop",
+      "breakpoints": true
     }
   ]
 }
