@@ -57,6 +57,13 @@
       "when": 1796364807560,
       "tag": "0007_spicy_tomas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796366656157,
+      "tag": "0008_skinny_sunset_bain",
+      "breakpoints": true
     }
   ]
 }

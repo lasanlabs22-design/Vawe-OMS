@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { canView, type SalesDay, type SalesOverview, type SalesProducts, type SalesRange, type SalesSources } from "@vawe/shared";
+import { canView, type SalesDay, type SalesOverview, type SalesPipeline, type SalesProducts, type SalesRange, type SalesSources } from "@vawe/shared";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { SalesCompareDays, SalesDayByDay, SalesOverviewView, SalesProductsView, SalesSourcesView } from "@/components/sales/sales-views";
 import { PageHeader } from "@/components/ui";
@@ -32,13 +32,22 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     const from = `${month}-01`;
     const end = addDays(addMonths(from, 1), -1);
     const range = `from=${from}&to=${end < today ? end : today}`;
-    const [data, products, sources] = await Promise.all([
+    const [data, products, sources, pipeline] = await Promise.all([
       apiGet<SalesOverview>(`/v1/sales/overview?month=${month}`),
       apiGet<SalesProducts>(`/v1/sales/products?${range}`),
       apiGet<SalesSources>(`/v1/sales/sources?${range}`),
+      apiGet<SalesPipeline>(`/v1/sales/pipeline?month=${month}`),
     ]);
     body = data.ok ? (
-      <SalesOverviewView data={data.data} products={products.ok ? products.data : null} sources={sources.ok ? sources.data : null} />
+      <SalesOverviewView
+        data={data.data}
+        products={products.ok ? products.data : null}
+        sources={sources.ok ? sources.data : null}
+        pipeline={pipeline.ok ? pipeline.data : null}
+        widgets={me.widgets.sales}
+        canOpenOrders={canView(me, "order")}
+        canOpenVendors={canView(me, "vendor")}
+      />
     ) : (
       <LoadError message={data.error.error} />
     );

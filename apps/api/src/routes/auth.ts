@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
 import { getDb, userPhotos, users } from "@vawe/db";
-import { accessMap, changePasswordSchema, loginSchema, profileSchema, settingsAccess, vendorWidgetsSchema, type Me } from "@vawe/shared";
+import { accessMap, changePasswordSchema, loginSchema, profileSchema, settingsAccess, WIDGET_PAGES, widgetsSchema, type Me, type WidgetPage } from "@vawe/shared";
 import { logActivity } from "../lib/activity";
 import { clientIp, fail, idParam, readBody } from "../lib/http";
 import { burnTime, hashPassword, verifyPassword } from "../lib/passwords";
@@ -106,12 +106,17 @@ export function authRoutes(scope: Scope) {
     return c.json({ ok: true });
   });
 
-  // Which extra cards this person shows on the Vendors overview. Only changes their own view.
-  r.put("/vendor-widgets", requireSession(scope), async (c) => {
+  // Which extra cards this person shows on a dashboard page (vendors, sales). Only changes their own view.
+  r.put("/widgets/:page", requireSession(scope), async (c) => {
     const me = c.get("user");
-    const { widgets } = await readBody(c, vendorWidgetsSchema);
+    const page = c.req.param("page") as WidgetPage;
+    if (!WIDGET_PAGES.includes(page)) fail(404, "No such page");
+    const { widgets } = await readBody(c, widgetsSchema(page));
     const db = await getDb();
-    await db.update(users).set({ vendorWidgets: widgets, updatedAt: new Date() }).where(eq(users.id, me.id));
+    await db
+      .update(users)
+      .set({ ...(page === "vendors" ? { vendorWidgets: widgets } : { salesWidgets: widgets }), updatedAt: new Date() })
+      .where(eq(users.id, me.id));
     return c.json({ widgets });
   });
 
