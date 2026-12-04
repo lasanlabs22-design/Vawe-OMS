@@ -139,7 +139,7 @@ export function dwgLayout(item: SketchItem): DwgLayout {
 
 const labelText = { fill: INK, fontFamily: FONT, fontWeight: 700, textAnchor: "middle", dominantBaseline: "central" } as const;
 
-// W and H are 24 pt, not the workbook's 10 pt: the client could not read them. CHAR is a bold
+// W, H and Qty are 24 pt, not the workbook's 10 pt: the client could not read them. CHAR is a bold
 // digit's width in em, to size the white box behind each label.
 const LABEL_FONT = 24;
 const CHAR = 0.56;
@@ -209,7 +209,8 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
   const n = layout.holes.length;
   const showQty = item.divider.trim().toLowerCase() === "no divider";
   const qty = `Qty ${item.quantity}`;
-  const qtyW = qty.length * 5.6 + 2;
+  const qtyW = qty.length * CHAR * LABEL_FONT + 8;
+  const qtyH = LABEL_FONT + 6;
   return (
     <svg viewBox={`0 0 ${VW} ${VH}`} {...sized} role="img" aria-label={`Shutter W ${item.widthMm} by H ${item.heightMm} mm, handle ${item.handlePosition}, ${n} hinge holes, ${item.divider}`}>
       <rect width={VW} height={VH} fill={PAPER} />
@@ -217,8 +218,8 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
         <rect width={b.w} height={b.h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
         {showQty && (
           <>
-            <rect x={b.w / 2 - qtyW / 2} y={b.h / 2 - 7} width={qtyW} height={14} fill="#FFCC99" />
-            <text x={b.w / 2} y={b.h / 2} fontSize={11} {...labelText}>
+            <rect x={b.w / 2 - qtyW / 2} y={b.h / 2 - qtyH / 2} width={qtyW} height={qtyH} fill="#FFCC99" />
+            <text x={b.w / 2} y={b.h / 2} fontSize={LABEL_FONT} {...labelText}>
               {qty}
             </text>
           </>
