@@ -1,12 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, BarChart3, Boxes, CalendarDays, Clock3, Factory, Handshake, PackageSearch, PieChart, TrendingUp, Wallet } from "lucide-react";
 import { STAGE_LABELS, UNIT_LABELS, WIDGETS, type InventoryUnit, type OrderStage, type OverviewWidget } from "@vawe/shared";
-import { change, CountUp } from "../charts";
+import { change, CountUp, RaceChart, type RacePoint } from "../charts";
 import { MonthHero } from "../sales/month-hero";
-import { BulletList, CalendarHeatmap, Donut, PairedColumns, Ring, SegmentedBar, StageFlow, VizCard, Waffle } from "../viz";
+import { BulletList, CalendarHeatmap, Donut, Ring, SegmentedBar, StageFlow, VizCard, Waffle } from "../viz";
 import { WidgetSection, type WidgetMeta } from "../widgets";
 import { rangeLabel, type DelayedOrder } from "./overview-top-bar";
 import { cx } from "@/lib/cx";
@@ -32,10 +32,7 @@ export interface OverviewData {
     lastMonthTotal: number;
     daily: { date: string; value: number }[];
     inRange: { orders: number; value: number; prevOrders: number; prevValue: number };
-    series: {
-      bucket: "day" | "week";
-      points: { from: string; future: boolean; orders: number; value: number; prevFrom: string | null; prevOrders: number; prevValue: number }[];
-    };
+    series: { date: string; future: boolean; orders: number; value: number; prevDate: string | null; prevOrders: number; prevValue: number }[];
   };
   finance?: { receivable: number; overdue: number; collectedThisMonth: number; receivedInRange: number; aging: { label: string; amount: number }[] };
   vendor?: { openFollowups: number; health: { good: number; watch: number; at_risk: number; new: number }; tiles: { name: string; health: "good" | "watch" | "at_risk" | "new" }[] };
@@ -129,14 +126,34 @@ export function OverviewView({ data, widgets }: { data: OverviewData; widgets: O
 function OrdersVsValue({ sales, range }: { sales: NonNullable<OverviewData["sales"]>; range: OverviewData["range"] }) {
   const thisMonth = range.from === monthStart(todayIST()) && range.to === todayIST();
   const { inRange: r, series } = sales;
-  const weekly = series.bucket === "week";
-  // A month so far or a whole month is set against the same days of last month.
+  const [hover, setHover] = useState<number | null>(null);
+  // A month so far or a whole month runs against last month; any other range against the days before it.
   const monthView = range.from.endsWith("-01") && range.from.slice(0, 7) === range.to.slice(0, 7);
-  const title = (from: string) => (weekly ? `7 days from ${dayLong(from)}` : dayLong(from));
-  const n = series.points.length;
-  const ticks = [...new Set([0, 1, 2, 3, 4].map((k) => Math.round((k * (n - 1)) / 4)))];
+  const monthName = (day: string) => monthLong(day.slice(0, 7)).split(" ")[0]!;
+  const nowName = monthView ? monthName(range.from) : "this range";
+  const prevName = monthView ? `in ${monthName(range.prevFrom)}` : "before";
   const avg = r.orders ? r.value / r.orders : 0;
   const prevAvg = r.prevOrders ? r.prevValue / r.prevOrders : 0;
+
+  // Running totals, day by day.
+  const run = { n: 0, v: 0, pn: 0, pv: 0 };
+  const totals = series.map((p) => {
+    run.n += p.orders;
+    run.v += p.value;
+    run.pn += p.prevOrders;
+    run.pv += p.prevValue;
+    return { ...p, n: run.n, v: run.v, pn: run.pn, pv: run.pv };
+  });
+  const race = (key: "orders" | "value"): RacePoint[] =>
+    totals.map((t) => ({
+      label: dayLabel(t.date),
+      title: `By ${dayLong(t.date)}`,
+      now: t.future ? null : key === "orders" ? t.n : t.v,
+      prev: t.prevDate === null ? null : key === "orders" ? t.pn : t.pv,
+      prevTitle: t.prevDate ? dayLabel(t.prevDate) : null,
+    }));
+  const by = `by ${dayLabel(range.prevTo)}`;
+
   return (
     <VizCard
       icon={BarChart3}
@@ -146,47 +163,49 @@ function OrdersVsValue({ sales, range }: { sales: NonNullable<OverviewData["sale
       className="lg:col-span-4"
       action={<More href="/sales" />}
     >
-      <dl className="mb-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
-        <Figure label="Orders" now={<CountUp value={r.orders} />} change={<Change now={r.orders} before={r.prevOrders} />} before={String(r.prevOrders)} />
-        <Figure label="Order value" now={<CountUp value={r.value} format="moneyShort" />} change={<Change now={r.value} before={r.prevValue} />} before={moneyShort(r.prevValue)} />
-        <Figure
-          label="Average order"
-          now={r.orders ? <CountUp value={avg} format="moneyShort" /> : "None"}
-          change={r.orders ? <Change now={avg} before={prevAvg} /> : null}
-          before={prevAvg ? moneyShort(prevAvg) : "none"}
-        />
-      </dl>
-      <p className="mb-1 text-[12.5px] text-ink-3">Order value per {weekly ? "7 days" : "day"}, before GST</p>
-      <PairedColumns
-        points={series.points.map((p) => ({
-          label: dayLabel(p.from),
-          title: title(p.from),
-          prevTitle: p.prevFrom ? title(p.prevFrom) : null,
-          value: p.value,
-          prev: p.prevValue,
-          count: p.orders,
-          prevCount: p.prevOrders,
-          future: p.future,
-        }))}
-        ticks={ticks}
-        nowLabel={monthView ? monthLong(range.from.slice(0, 7)) : rangeLabel(range.from, range.to)}
-        prevLabel={monthView ? `Same day of ${monthLong(range.prevFrom.slice(0, 7))}` : `Same point, ${rangeLabel(range.prevFrom, range.prevTo)}`}
-        format={moneyShort}
-      />
+      <div className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
+        <RacePanel label="Orders" total={<CountUp value={r.orders} />} change={<Change now={r.orders} before={r.prevOrders} />} before={`${r.prevOrders} ${by}`}>
+          <RaceChart points={race("orders")} color="var(--chart-4)" nowName={nowName} prevName={prevName} hover={hover} onHover={setHover} />
+        </RacePanel>
+        <RacePanel
+          label="Order value, before GST"
+          total={<CountUp value={r.value} format="moneyShort" />}
+          change={<Change now={r.value} before={r.prevValue} />}
+          before={`${moneyShort(r.prevValue)} ${by}`}
+        >
+          <RaceChart points={race("value")} color="var(--chart-1)" format="moneyShort" nowName={nowName} prevName={prevName} hover={hover} onHover={setHover} />
+        </RacePanel>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-4 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-2">
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="h-[3px] w-4 rounded-full bg-ink-2" /> {monthView ? `${monthName(range.from)}${thisMonth ? " so far" : ""}` : rangeLabel(range.from, range.to)}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="w-4 border-t-[1.5px] border-dashed border-ink-3" /> {monthView ? monthName(range.prevFrom) : rangeLabel(range.prevFrom, range.prevTo)}
+          </span>
+        </div>
+        <p className="flex flex-wrap items-center gap-1.5 text-ink-3">
+          Average order <span className="font-semibold text-ink">{r.orders ? moneyShort(avg) : "none yet"}</span>
+          {r.orders > 0 && <Change now={avg} before={prevAvg} />}
+          {prevAvg > 0 && <span>vs {moneyShort(prevAvg)}</span>}
+        </p>
+      </div>
     </VizCard>
   );
 }
 
-function Figure({ label, now, change, before }: { label: string; now: ReactNode; change: ReactNode; before: string }) {
+function RacePanel({ label, total, change, before, children }: { label: string; total: ReactNode; change: ReactNode; before: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[12.5px] text-ink-3">{label}</dt>
-      <dd className="mt-1">
-        <span className="block text-[1.9rem] leading-none font-semibold tracking-tight tabular-nums">{now}</span>
-        <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
+      <p className="text-[12.5px] text-ink-3">{label}</p>
+      <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1.5">
+        <span className="text-[2rem] leading-none font-semibold tracking-tight tabular-nums">{total}</span>
+        <span className="flex flex-wrap items-center gap-1.5 pb-0.5 text-[12.5px] text-ink-3">
           {change} vs {before}
         </span>
-      </dd>
+      </div>
+      <div className="mt-3">{children}</div>
     </div>
   );
 }

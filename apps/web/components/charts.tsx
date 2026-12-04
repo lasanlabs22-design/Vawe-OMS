@@ -495,6 +495,203 @@ export function TrendChart({
   );
 }
 
+// ---------- Running total against the period before ----------
+
+/** A smooth path through the points that never overshoots them (monotone cubic, Fritsch–Carlson). */
+function smoothPath(pts: [number, number][]): string {
+  const n = pts.length;
+  if (n === 0) return "";
+  if (n === 1) return `M${pts[0]![0]},${pts[0]![1]}`;
+  const slope = pts.slice(0, -1).map(([x, y], i) => (pts[i + 1]![1] - y) / (pts[i + 1]![0] - x || 1));
+  const tan = pts.map((_, i) => (i === 0 ? slope[0]! : i === n - 1 ? slope[n - 2]! : slope[i - 1]! * slope[i]! <= 0 ? 0 : (slope[i - 1]! + slope[i]!) / 2));
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) {
+      tan[i] = 0;
+      tan[i + 1] = 0;
+      continue;
+    }
+    const a = tan[i]! / slope[i]!;
+    const b = tan[i + 1]! / slope[i]!;
+    const s = a * a + b * b;
+    if (s > 9) {
+      const t = 3 / Math.sqrt(s);
+      tan[i] = t * a * slope[i]!;
+      tan[i + 1] = t * b * slope[i]!;
+    }
+  }
+  let d = `M${pts[0]![0].toFixed(1)},${pts[0]![1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i]!;
+    const [x1, y1] = pts[i + 1]!;
+    const h = (x1 - x0) / 3;
+    d += ` C${(x0 + h).toFixed(1)},${(y0 + tan[i]! * h).toFixed(1)} ${(x1 - h).toFixed(1)},${(y1 - tan[i + 1]! * h).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
+}
+
+export interface RacePoint {
+  label: string;
+  title: string;
+  /** Running total so far; null for days still to come. */
+  now: number | null;
+  /** Running total of the period before at the matching day; null where it has no such day. */
+  prev: number | null;
+  prevTitle: string | null;
+}
+
+/**
+ * How a total builds up over a period: this period as a soft filled area up to today, the period
+ * before as a dashed line to beat. Hover state comes from the parent so two charts can move together.
+ */
+export function RaceChart({
+  points,
+  color,
+  format: fmt,
+  nowName,
+  prevName,
+  hover,
+  onHover,
+  height = 190,
+}: {
+  points: RacePoint[];
+  color: string;
+  format?: Fmt;
+  nowName: string;
+  prevName: string;
+  hover: number | null;
+  onHover: (i: number | null) => void;
+  height?: number;
+}) {
+  const format = resolve(fmt, FORMATS.number);
+  const [boxRef, width, seen] = useChartBox();
+  const reduced = useReducedMotion();
+  const gradId = useId();
+  const drawn = seen || reduced;
+
+  const padT = 26;
+  const padB = 24;
+  const plotH = height - padT - padB;
+  const n = points.length;
+  // No value axis: the ends are labelled and hover gives every day, so the lines can use the height.
+  const max = Math.max(1, ...points.map((p) => Math.max(p.now ?? 0, p.prev ?? 0))) * 1.08;
+  const xAt = (i: number) => (n <= 1 ? width / 2 : 2 + (i / (n - 1)) * (width - 4));
+  const yAt = (v: number) => padT + plotH - (v / max) * plotH;
+
+  const nowPts = points.flatMap((p, i) => (p.now === null ? [] : [[xAt(i), yAt(p.now)] as [number, number]]));
+  const prevPts = points.flatMap((p, i) => (p.prev === null ? [] : [[xAt(i), yAt(p.prev)] as [number, number]]));
+  const nowPath = width ? smoothPath(nowPts) : "";
+  const prevPath = width ? smoothPath(prevPts) : "";
+  const last = nowPts.length - 1;
+  const area = nowPath && last > 0 ? `${nowPath} L${nowPts[last]![0]},${yAt(0)} L${nowPts[0]![0]},${yAt(0)} Z` : "";
+  const nowEnd = last >= 0 ? points[last]! : null;
+  const prevEnd = prevPts.length ? points[prevPts.length - 1]! : null;
+  // Name the dashed line at its end unless today's dot is already sitting there.
+  const showPrevEnd = prevEnd && prevPts.length - 1 - last > n * 0.15;
+  const ticks = [...new Set([0, Math.round((n - 1) / 2), n - 1])].filter((i) => i >= 0);
+  const h = hover !== null ? points[hover] : null;
+
+  function onMove(e: React.PointerEvent<SVGRectElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const i = n <= 1 ? 0 : Math.round(((e.clientX - rect.left) / rect.width) * (n - 1));
+    onHover(Math.max(0, Math.min(n - 1, i)));
+  }
+
+  return (
+    <div ref={boxRef} className="relative w-full" style={{ height }}>
+      {width > 0 && (
+        <svg width={width} height={height} role="img" aria-label={`${nowName}: ${format(nowEnd?.now ?? 0)} so far. ${prevName}: ${format(prevEnd?.prev ?? 0)}`}>
+          <defs>
+            <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+              <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <line x1={0} x2={width} y1={yAt(0)} y2={yAt(0)} stroke="var(--line)" strokeWidth={1} />
+          {ticks.map((i) => (
+            <text key={i} x={xAt(i)} y={height - 6} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} className="fill-ink-3 text-[11px]">
+              {points[i]!.label}
+            </text>
+          ))}
+          {prevPath && (
+            <path
+              d={prevPath}
+              fill="none"
+              stroke="var(--ink-3)"
+              strokeWidth={1.5}
+              strokeDasharray="4 4"
+              strokeLinecap="round"
+              style={{ opacity: drawn ? 0.75 : 0, transition: reduced ? undefined : "opacity 700ms ease" }}
+            />
+          )}
+          {area && <path d={area} fill={`url(#${gradId})`} style={{ opacity: drawn ? 1 : 0, transition: reduced ? undefined : "opacity 900ms ease 300ms" }} />}
+          {nowPath && (
+            <path
+              d={nowPath}
+              fill="none"
+              stroke={color}
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              pathLength={1}
+              strokeDasharray={1}
+              strokeDashoffset={drawn ? 0 : 1}
+              style={{ transition: reduced ? undefined : "stroke-dashoffset 1100ms cubic-bezier(0.22,1,0.36,1) 120ms" }}
+            />
+          )}
+          {showPrevEnd && (
+            <text x={width - 2} y={prevPts[prevPts.length - 1]![1] - 8} textAnchor="end" paintOrder="stroke" stroke="var(--surface)" strokeWidth={4} strokeLinejoin="round" className="fill-ink-3 text-[11px] tabular-nums" style={{ opacity: drawn ? 1 : 0, transition: "opacity 600ms ease 600ms" }}>
+              {format(prevEnd.prev ?? 0)} {prevName}
+            </text>
+          )}
+          {nowEnd && last >= 0 && drawn && hover === null && (
+            <g className="animate-fade" style={{ animationDelay: "1s" }}>
+              <circle cx={nowPts[last]![0]} cy={nowPts[last]![1]} r={4.5} fill={color} stroke="var(--surface)" strokeWidth={2} />
+              <text
+                x={nowPts[last]![0] + (nowPts[last]![0] > width - 70 ? -10 : 10)}
+                y={nowPts[last]![1] - 8}
+                textAnchor={nowPts[last]![0] > width - 70 ? "end" : "start"}
+                className="text-[12px] font-semibold tabular-nums"
+                paintOrder="stroke"
+                stroke="var(--surface)"
+                strokeWidth={4}
+                strokeLinejoin="round"
+                fill={color}
+              >
+                {format(nowEnd.now ?? 0)}
+              </text>
+            </g>
+          )}
+          {h && (
+            <g pointerEvents="none">
+              <line x1={xAt(hover!)} x2={xAt(hover!)} y1={padT - 6} y2={yAt(0)} stroke="var(--ink-3)" strokeWidth={1} strokeOpacity={0.5} />
+              {h.prev !== null && <circle cx={xAt(hover!)} cy={yAt(h.prev)} r={3.5} fill="var(--surface)" stroke="var(--ink-3)" strokeWidth={1.5} />}
+              {h.now !== null && <circle cx={xAt(hover!)} cy={yAt(h.now)} r={4.5} fill={color} stroke="var(--surface)" strokeWidth={2} />}
+            </g>
+          )}
+          <rect x={0} y={0} width={width} height={yAt(0)} fill="transparent" onPointerMove={onMove} onPointerLeave={() => onHover(null)} />
+        </svg>
+      )}
+      {h && (
+        <Tooltip x={xAt(hover!)} y={padT} width={width}>
+          <p className="mb-1 text-ink-3">{h.title}</p>
+          <p className="flex items-center gap-2">
+            <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ background: color }} />
+            <span className="font-semibold tabular-nums">{h.now === null ? "Still to come" : format(h.now)}</span>
+            <span className="text-ink-3">{nowName}</span>
+          </p>
+          {h.prev !== null && (
+            <p className="mt-0.5 flex items-center gap-2">
+              <span aria-hidden className="w-3 border-t border-dashed border-ink-3" />
+              <span className="font-semibold tabular-nums">{format(h.prev)}</span>
+              <span className="text-ink-3">by {h.prevTitle}</span>
+            </p>
+          )}
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
 // ---------- Ranked horizontal bars ----------
 
 export interface BarRow {
