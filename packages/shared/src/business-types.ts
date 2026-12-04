@@ -64,6 +64,9 @@ export interface VendorListItem {
   pricingModel: PricingModel;
   paymentTerms: PaymentTerms;
   stats: VendorStats;
+  /** Billed this month so far, and over the same days of last month. */
+  month: { billed: number; orders: number; lastToDate: number };
+  createdAt: string;
   openFollowups: number;
 }
 
@@ -83,7 +86,7 @@ export interface Followup {
   doneAt: string | null;
 }
 
-export interface VendorDetail extends Omit<VendorListItem, "stats" | "openFollowups"> {
+export interface VendorDetail extends Omit<VendorListItem, "stats" | "month" | "openFollowups"> {
   legalName: string | null;
   tradeName: string | null;
   address: string | null;

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "vendor_widgets" text[] DEFAULT '{}'::text[] NOT NULL;
