@@ -65,6 +65,11 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | GSTIN lookup | Checked offline first (format, check digit, state, PAN), then Cashfree Secure ID when keys are set. Field names confirmed with the sandbox. Fetch fills legal and trade name, address, city, pincode, state (from the GST record), GST status, business type, taxpayer type, registration date and branches (principal place plus additional places). A GSTIN Cashfree has no record of is shown as not found. Cashfree only accepts whitelisted IPs, so production needs Railway's IP whitelisted or the public-key option |
 | Branches | A number only |
 | Walk-in customers | One built-in "Direct customer (walk-in)" vendor, with the customer's name and phone on each order |
+| Overview cards (client request, 4 Dec) | Always shown: active vendors, top vendors, new vendor performance, low performance vendors, current month vs last month. The walk-in account is left out of all five. Every earlier card is a widget each person adds with "Add widget", saved on their own account. The four summary tiles above the tabs became the "Owed to Vawe" widget |
+| Month comparisons | This month so far against the **same days** of last month (1 to 4 Dec vs 1 to 4 Nov), so the start of a month isn't compared with a whole month |
+| Top vendors | Billed this month so far, top 6. All-time billing stays in the "Biggest buyers" widget |
+| New vendor | Added in the last 90 days, most billed first. After the workbook import every vendor counts as new for 90 days |
+| Low performance | Buying less than the same days of last month, **or** health Watch / At risk. Vendors with both reasons first |
 
 ## Finance
 

@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { and, eq, gt, ne } from "drizzle-orm";
 import { sessions, userPermissions, userPhotos, users, type Db } from "@vawe/db";
-import type { PermissionKey, Permissions } from "@vawe/shared";
+import { VENDOR_WIDGETS, type PermissionKey, type Permissions, type VendorWidget } from "@vawe/shared";
 import { env } from "../env";
 import type { AuthedUser, Scope } from "../types";
 import { clientIp } from "./http";
@@ -107,6 +107,8 @@ export async function readSession(c: Context, db: Db, scope: Scope): Promise<{ u
       role: user.role,
       permissions: await loadPermissions(db, user.id),
       mustChangePassword: user.mustChangePassword,
+      // Drops any widget that has since been retired.
+      vendorWidgets: user.vendorWidgets.filter((w): w is VendorWidget => (VENDOR_WIDGETS as readonly string[]).includes(w)),
     },
   };
 }

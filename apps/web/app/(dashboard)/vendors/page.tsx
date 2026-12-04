@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { canEdit, canView, PAYMENT_TERM_LABELS, type Followup, type VendorListItem } from "@vawe/shared";
-import { StatTile } from "@/components/charts";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { cx } from "@/lib/cx";
@@ -41,8 +40,6 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
   const all = vendors.data.filter((v) => !v.isWalkIn || v.stats.orders > 0);
   const q = sp.q?.trim().toLowerCase();
   const shown = q ? all.filter((v) => [v.firmName, v.code, v.gstin, v.contact1Name].some((s) => s?.toLowerCase().includes(q))) : all;
-  const outstanding = all.reduce((s, v) => s + v.stats.outstanding, 0);
-  const overdue = all.reduce((s, v) => s + v.stats.overdue, 0);
   const attention = all.filter((v) => v.stats.health === "at_risk" || v.stats.health === "watch").sort((a, b) => b.stats.maxDaysOverdue - a.stats.maxDaysOverdue);
   const open = followups.ok ? followups.data : [];
   const peopleList = people.ok ? people.data : [];
@@ -57,17 +54,10 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
         )}
       </PageHeader>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Vendors" value={all.filter((v) => v.isActive && !v.isWalkIn).length} hint="Active" />
-        <StatTile label="Outstanding" value={outstanding} format="moneyShort" hint="Owed to Vawe" delay={60} />
-        <StatTile label="Overdue" value={overdue} format="moneyShort" tone="bad" hint="Past the due date" delay={120} />
-        <StatTile label="Open follow-ups" value={open.length} hint={`${attention.length} vendor${attention.length === 1 ? "" : "s"} need attention`} delay={180} />
-      </div>
-
       <Tabs tabs={TABS} value={tab} />
 
       <PendingFrame>
-        {tab === "overview" && <VendorsOverview vendors={all} followups={open} />}
+        {tab === "overview" && <VendorsOverview vendors={all} followups={open} widgets={me.vendorWidgets} />}
 
         {tab === "all" && (
           <>

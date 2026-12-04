@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const userRole = pgEnum("user_role", ["admin", "staff"]);
 export const bloodGroup = pgEnum("blood_group", ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]);
@@ -41,6 +42,8 @@ export const users = pgTable(
     emergencyRelation: text("emergency_relation"),
     emergencyPhone: text("emergency_phone"),
     role: userRole("role").notNull().default("staff"),
+    // Extra cards each person added to the Vendors overview, in the order they added them.
+    vendorWidgets: text("vendor_widgets").array().notNull().default(sql`'{}'::text[]`),
     passwordHash: text("password_hash").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     // Set whenever someone else chose the password (new account, admin reset).

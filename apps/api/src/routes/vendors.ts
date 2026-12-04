@@ -16,7 +16,7 @@ import { nextVendorCode } from "../lib/counters";
 import { shiftMonth, todayIST } from "../lib/dates";
 import { lookupGstin } from "../lib/gst";
 import { fail, idParam, readBody } from "../lib/http";
-import { loadLedger, vendorStats } from "../lib/ledger";
+import { loadLedger, vendorStats, type LedgerOrder } from "../lib/ledger";
 import { requireAccess } from "../middleware/auth";
 import type { AppEnv, AuthedUser } from "../types";
 import { listOrders } from "./orders";
@@ -25,7 +25,7 @@ export const vendorRoutes = new Hono<AppEnv>();
 const view = requireAccess("vendor", "view");
 const edit = requireAccess("vendor", "edit");
 
-function listItem(v: Vendor, stats: VendorListItem["stats"], openFollowups: number): VendorListItem {
+function listItem(v: Vendor, stats: VendorListItem["stats"], openFollowups: number): Omit<VendorListItem, "month"> {
   return {
     id: v.id,
     code: v.code,
@@ -39,7 +39,25 @@ function listItem(v: Vendor, stats: VendorListItem["stats"], openFollowups: numb
     pricingModel: v.pricingModel,
     paymentTerms: v.paymentTerms,
     stats,
+    createdAt: v.createdAt.toISOString(),
     openFollowups,
+  };
+}
+
+/**
+ * This month so far, against the same days of last month (up to today's day of the month), so early
+ * in a month a few days aren't compared with a whole month. "-31" in a 30-day month covers all of it.
+ */
+function monthFigures(orders: LedgerOrder[], today: string): VendorListItem["month"] {
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = shiftMonth(thisMonth, -1);
+  const sameDayLastMonth = `${lastMonth}-${today.slice(8)}`;
+  const now = orders.filter((o) => o.orderDate.startsWith(thisMonth));
+  const sum = (list: LedgerOrder[]) => Math.round(list.reduce((s, o) => s + o.total, 0));
+  return {
+    billed: sum(now),
+    orders: now.length,
+    lastToDate: sum(orders.filter((o) => o.orderDate.startsWith(lastMonth) && o.orderDate <= sameDayLastMonth)),
   };
 }
 
@@ -90,7 +108,12 @@ vendorRoutes.get("/vendors", view, async (c) => {
   const today = todayIST();
   const byVendor = new Map<string, typeof ledger>();
   for (const o of ledger) byVendor.set(o.vendorId, [...(byVendor.get(o.vendorId) ?? []), o]);
-  return c.json(rows.map((v) => listItem(v, vendorStats(byVendor.get(v.id) ?? [], today), followups.get(v.id) ?? 0)));
+  return c.json(
+    rows.map((v): VendorListItem => {
+      const own = byVendor.get(v.id) ?? [];
+      return { ...listItem(v, vendorStats(own, today), followups.get(v.id) ?? 0), month: monthFigures(own, today) };
+    }),
+  );
 });
 
 /** Short list for pickers (order form, finance). Anyone who can create orders needs it. */

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
 import { getDb, userPhotos, users } from "@vawe/db";
-import { accessMap, changePasswordSchema, loginSchema, profileSchema, settingsAccess, type Me } from "@vawe/shared";
+import { accessMap, changePasswordSchema, loginSchema, profileSchema, settingsAccess, vendorWidgetsSchema, type Me } from "@vawe/shared";
 import { logActivity } from "../lib/activity";
 import { clientIp, fail, idParam, readBody } from "../lib/http";
 import { burnTime, hashPassword, verifyPassword } from "../lib/passwords";
@@ -104,6 +104,15 @@ export function authRoutes(scope: Scope) {
       .where(eq(users.id, me.id));
     await logActivity(db, { action: "profile.updated", actorId: me.id, targetUserId: me.id, ip: clientIp(c) });
     return c.json({ ok: true });
+  });
+
+  // Which extra cards this person shows on the Vendors overview. Only changes their own view.
+  r.put("/vendor-widgets", requireSession(scope), async (c) => {
+    const me = c.get("user");
+    const { widgets } = await readBody(c, vendorWidgetsSchema);
+    const db = await getDb();
+    await db.update(users).set({ vendorWidgets: widgets, updatedAt: new Date() }).where(eq(users.id, me.id));
+    return c.json({ widgets });
   });
 
   r.put("/profile/photo", requireSession(scope), async (c) => {
