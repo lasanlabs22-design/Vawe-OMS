@@ -3,9 +3,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
-import { EXPENSE_CATEGORIES, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type ExpenseCategory, type OrderOption, type PaymentMethod, type SupplierView } from "@vawe/shared";
+import { EXPENSE_CATEGORIES, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type ExpenseCategory, type OrderOption, type PaymentMethod, type PurchaseView, type SupplierView } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
-import { todayIST } from "@/lib/dates";
+import { dayLabel, todayIST } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { Alert, Button, cx, Dialog, Field, Input, Select } from "../ui";
 
@@ -300,6 +300,9 @@ export function AddPurchase() {
   const [purchasedOn, setDate] = useState(todayIST());
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  // "" while it's still to be paid, otherwise how it was paid in full.
+  const [paidMethod, setPaidMethod] = useState<PaymentMethod | "">("");
+  const [dueOn, setDueOn] = useState("");
   const [known, setKnown] = useState<string[]>([]);
   useEffect(() => {
     if (!open) return;
@@ -313,6 +316,8 @@ export function AddPurchase() {
     setInvoice("");
     setAmount("");
     setDescription("");
+    setPaidMethod("");
+    setDueOn("");
   };
   const { error, busy, run } = useSubmit(close);
   return (
@@ -324,7 +329,7 @@ export function AddPurchase() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api("POST", "/v1/purchases", { supplierName, invoiceNo, purchasedOn, amount, description }));
+            run(() => api("POST", "/v1/purchases", { supplierName, invoiceNo, purchasedOn, amount, description, paidMethod: paidMethod || null, dueOn: paidMethod ? null : dueOn }));
           }}
           className="space-y-4"
         >
@@ -347,6 +352,21 @@ export function AddPurchase() {
             <Field label="Date" htmlFor="pur-date">
               <Input id="pur-date" type="date" value={purchasedOn} max={todayIST()} onChange={(e) => setDate(e.target.value)} />
             </Field>
+            <Field label="Payment" htmlFor="pur-paid">
+              <Select id="pur-paid" value={paidMethod} onChange={(e) => setPaidMethod(e.target.value as PaymentMethod | "")}>
+                <option value="">Still to be paid</option>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    Paid in full, {PAYMENT_METHOD_LABELS[m]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {!paidMethod && (
+              <Field label="Pay by" htmlFor="pur-due" optional>
+                <Input id="pur-due" type="date" value={dueOn} min={purchasedOn} onChange={(e) => setDueOn(e.target.value)} />
+              </Field>
+            )}
           </div>
           <Field label="What was bought" htmlFor="pur-desc" optional>
             <Input id="pur-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. 40 bars 45mm frame black, 200 sq ft clear glass" />
@@ -357,6 +377,85 @@ export function AddPurchase() {
             </Button>
           </div>
         </form>
+      </Dialog>
+    </>
+  );
+}
+
+/** Payments made to the supplier for one purchase: the ones so far, and a form for the next. */
+export function PaySupplier({ purchase: p, canDelete }: { purchase: PurchaseView; canDelete: boolean }) {
+  const [open, setOpen] = useState(false);
+  // Filled with what's left to pay until it's typed over.
+  const [amount, setAmount] = useState<string | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>("bank_transfer");
+  const [paidOn, setPaidOn] = useState(todayIST());
+  const [reference, setReference] = useState("");
+  const close = () => {
+    setOpen(false);
+    setAmount(null);
+    setReference("");
+  };
+  const { error, busy, run } = useSubmit(close);
+  const left = p.outstanding > 0;
+  const value = amount ?? String(p.outstanding);
+  const id = (name: string) => `sp-${name}-${p.id}`;
+
+  return (
+    <>
+      <Button size="sm" variant={left ? "secondary" : "ghost"} onClick={() => setOpen(true)} aria-label={`${left ? "Pay" : "Payments to"} ${p.supplierName}`}>
+        {left ? "Pay" : "Payments"}
+      </Button>
+      <Dialog open={open} onClose={close} title={left ? `Pay ${p.supplierName}` : `Payments to ${p.supplierName}`} description={`${p.invoiceNo ? `${p.invoiceNo}, b` : "B"}ought ${dayLabel(p.purchasedOn)} for ${money(p.amount)}. ${left ? `${money(p.outstanding)} left to pay.` : "Paid in full."}`}>
+        {p.payments.length > 0 && (
+          <ul className="mb-4 divide-y divide-line rounded-lg border border-line text-sm">
+            {p.payments.map((x) => (
+              <li key={x.id} className="flex items-center gap-3 px-3 py-2">
+                <span className="min-w-0 flex-1 truncate text-ink-2">
+                  {dayLabel(x.paidOn)} · {PAYMENT_METHOD_LABELS[x.method]}
+                  {x.reference && ` · ${x.reference}`}
+                </span>
+                <span className="font-semibold tabular-nums">{money(x.amount)}</span>
+                {canDelete && <DeleteRow path={`/v1/supplier-payments/${x.id}`} label="this payment" />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {left && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(() => api("POST", `/v1/purchases/${p.id}/payments`, { amount: value, method, paidOn, reference }));
+            }}
+            className="space-y-4"
+          >
+            {error && <Alert>{error.message}</Alert>}
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Amount (₹)" htmlFor={id("amount")}>
+                <Input id={id("amount")} type="number" min={0} step="0.01" inputMode="decimal" value={value} onChange={(e) => setAmount(e.target.value)} />
+              </Field>
+              <Field label="Paid on" htmlFor={id("date")}>
+                <Input id={id("date")} type="date" value={paidOn} max={todayIST()} onChange={(e) => setPaidOn(e.target.value)} />
+              </Field>
+              <Field label="Method" htmlFor={id("method")}>
+                <Select id={id("method")} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {PAYMENT_METHOD_LABELS[m]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Reference" htmlFor={id("ref")} optional>
+                <Input id={id("ref")} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR / cheque no." />
+              </Field>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" loading={busy} disabled={!value}>
+                Save payment
+              </Button>
+            </div>
+          </form>
+        )}
       </Dialog>
     </>
   );

@@ -276,9 +276,13 @@ export interface PurchaseView {
   supplierName: string;
   invoiceNo: string | null;
   purchasedOn: string;
+  dueOn: string | null;
   amount: number;
+  /** Still to be paid to the supplier. */
+  outstanding: number;
   description: string | null;
   recordedByName: string | null;
+  payments: { id: string; amount: number; method: PaymentMethod; reference: string | null; paidOn: string }[];
 }
 
 export interface OrderDetail extends OrderListItem {
@@ -363,6 +367,11 @@ export interface FinanceSummary {
   purchases: number;
   daily: { date: string; received: number; expenses: number }[];
   receivedByMethod: { method: PaymentMethod; amount: number }[];
+}
+
+/** What was spent this month so far and in the 3 months before, each up to the same day (oldest first). */
+export interface FinanceSpending {
+  months: { month: string; expenses: number; purchases: number }[];
 }
 
 export interface OrderOption {

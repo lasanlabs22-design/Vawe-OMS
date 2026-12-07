@@ -157,7 +157,7 @@ for (let d = 0; d < 90; d++) {
   if (new Date(`${day}T00:00:00Z`).getUTCDay() === 0) continue;
   await call("POST", "/v1/expenses", { category: "production", amount: between(2500, 6500), spentOn: day, description: "Labour and consumables" });
   if (rand() < 0.15) await call("POST", "/v1/expenses", { category: "factory", amount: between(1500, 9000), spentOn: day, description: pick(["Electricity", "Machine service", "Rent share"]) });
-  if (rand() < 0.08) await call("POST", "/v1/purchases", { supplierName: pick(["Demo Glass Traders", "Demo Aluminium Co", "Demo Hardware Mart"]), purchasedOn: day, amount: between(15000, 90000) });
+  if (rand() < 0.08) await call("POST", "/v1/purchases", { supplierName: pick(["Demo Glass Traders", "Demo Aluminium Co", "Demo Hardware Mart"]), purchasedOn: day, amount: between(15000, 90000), ...(d > 40 ? { paidMethod: "bank_transfer" } : { dueOn: addDays(day, 30) }) });
 }
 
 // Stock: a few coloured lines and usage over the last 3 months.

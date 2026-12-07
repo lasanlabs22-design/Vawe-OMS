@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { and, desc, eq, gte, ilike, lte, ne, or, sql } from "drizzle-orm";
-import { expenses, getDb, orderEvents, orderReturns, orders, payments, purchases, suppliers, users, vendors } from "@vawe/db";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { expenses, getDb, orderEvents, orderReturns, orders, payments, purchases, supplierPayments, suppliers, users, vendors, type Db } from "@vawe/db";
 import {
   EXPENSE_CATEGORIES,
   expenseSchema,
@@ -8,7 +8,9 @@ import {
   paymentSchema,
   purchaseSchema,
   returnSchema,
+  supplierPaymentSchema,
   type ExpenseView,
+  type FinanceSpending,
   type FinanceSummary,
   type OrderOption,
   type PaymentView,
@@ -16,7 +18,7 @@ import {
   type Receivable,
   type ReturnView,
 } from "@vawe/shared";
-import { addDays, eachDay, isDay, todayIST } from "../lib/dates";
+import { addDays, eachDay, isDay, shiftMonth, todayIST } from "../lib/dates";
 import { fail, idParam, readBody } from "../lib/http";
 import { daysOverdue, loadLedger, outstandingOf } from "../lib/ledger";
 import { requireAccess, requireAdmin } from "../middleware/auth";
@@ -97,6 +99,23 @@ financeRoutes.get("/finance/summary", view, async (c) => {
     receivedByMethod: PAYMENT_METHODS.map((method) => ({ method, amount: r2(pays.filter((p) => p.method === method).reduce((s, p) => s + p.amount, 0)) })),
   };
   return c.json(summary);
+});
+
+/** Expenses and stock purchases, this month so far against the same days of the 3 months before. */
+financeRoutes.get("/finance/spending", view, async (c) => {
+  const today = todayIST();
+  const months = [-3, -2, -1, 0].map((n) => shiftMonth(today.slice(0, 7), n));
+  const from = `${months[0]}-01`;
+  const db = await getDb();
+  const [exps, purch] = await Promise.all([
+    db.select({ day: expenses.spentOn, amount: expenses.amount }).from(expenses).where(and(gte(expenses.spentOn, from), lte(expenses.spentOn, today))),
+    db.select({ day: purchases.purchasedOn, amount: purchases.amount }).from(purchases).where(and(gte(purchases.purchasedOn, from), lte(purchases.purchasedOn, today))),
+  ]);
+  // A shorter month simply ends on its last day (on the 31st, November counts to the 30th).
+  const toDate = (rows: { day: string; amount: number }[], month: string) =>
+    r2(rows.filter((r) => r.day.startsWith(month) && r.day.slice(8) <= today.slice(8)).reduce((s, r) => s + r.amount, 0));
+  const spending: FinanceSpending = { months: months.map((month) => ({ month, expenses: toDate(exps, month), purchases: toDate(purch, month) })) };
+  return c.json(spending);
 });
 
 financeRoutes.get("/finance/receivables", view, async (c) => {
@@ -299,25 +318,45 @@ financeRoutes.post("/returns", edit, async (c) => {
 
 // ---------- Purchases ----------
 
-financeRoutes.get("/purchases", view, async (c) => {
-  const { from, to } = period(c.req.query());
-  const db = await getDb();
+async function loadPurchases(db: Db, where?: SQL): Promise<PurchaseView[]> {
   const rows = await db
     .select({ p: purchases, recordedByName: users.name })
     .from(purchases)
     .leftJoin(users, eq(users.id, purchases.recordedBy))
-    .where(and(gte(purchases.purchasedOn, from), lte(purchases.purchasedOn, to)))
+    .where(where)
     .orderBy(desc(purchases.purchasedOn));
-  const list: PurchaseView[] = rows.map(({ p, recordedByName }) => ({
-    id: p.id,
-    supplierName: p.supplierName,
-    invoiceNo: p.invoiceNo,
-    purchasedOn: p.purchasedOn,
-    amount: p.amount,
-    description: p.description,
-    recordedByName,
-  }));
-  return c.json(list);
+  const paid = await db
+    .select()
+    .from(supplierPayments)
+    .where(inArray(supplierPayments.purchaseId, db.select({ id: purchases.id }).from(purchases).where(where)))
+    .orderBy(asc(supplierPayments.paidOn), asc(supplierPayments.createdAt));
+  return rows.map(({ p, recordedByName }) => {
+    const own = paid.filter((x) => x.purchaseId === p.id);
+    return {
+      id: p.id,
+      supplierName: p.supplierName,
+      invoiceNo: p.invoiceNo,
+      purchasedOn: p.purchasedOn,
+      dueOn: p.dueOn,
+      amount: p.amount,
+      outstanding: r2(p.amount - own.reduce((s, x) => s + x.amount, 0)),
+      description: p.description,
+      recordedByName,
+      payments: own.map((x) => ({ id: x.id, amount: x.amount, method: x.method, reference: x.reference, paidOn: x.paidOn })),
+    };
+  });
+}
+
+financeRoutes.get("/purchases", view, async (c) => {
+  const { from, to } = period(c.req.query());
+  return c.json(await loadPurchases(await getDb(), and(gte(purchases.purchasedOn, from), lte(purchases.purchasedOn, to))));
+});
+
+/** Every purchase not fully paid yet, whatever its date: earliest due first, then those with no due date. */
+financeRoutes.get("/finance/payables", view, async (c) => {
+  const list = (await loadPurchases(await getDb())).filter((p) => p.outstanding > 0);
+  const key = (p: PurchaseView) => `${p.dueOn ?? "9999"} ${p.purchasedOn}`;
+  return c.json(list.sort((a, b) => key(a).localeCompare(key(b))));
 });
 
 financeRoutes.post("/purchases", edit, async (c) => {
@@ -330,11 +369,54 @@ financeRoutes.post("/purchases", edit, async (c) => {
     await db.insert(suppliers).values({ name: input.supplierName }).onConflictDoNothing();
     [supplier] = await byName();
   }
-  const [row] = await db
-    .insert(purchases)
-    .values({ supplierId: supplier!.id, supplierName: supplier!.name, invoiceNo: input.invoiceNo ?? null, purchasedOn: input.purchasedOn, amount: input.amount, description: input.description ?? null, recordedBy: c.get("user").id })
-    .returning();
+  const recordedBy = c.get("user").id;
+  const row = await db.transaction(async (tx) => {
+    const [p] = await tx
+      .insert(purchases)
+      .values({
+        supplierId: supplier!.id,
+        supplierName: supplier!.name,
+        invoiceNo: input.invoiceNo ?? null,
+        purchasedOn: input.purchasedOn,
+        dueOn: input.paidMethod ? null : (input.dueOn ?? null),
+        amount: input.amount,
+        description: input.description ?? null,
+        recordedBy,
+      })
+      .returning();
+    if (input.paidMethod) await tx.insert(supplierPayments).values({ purchaseId: p!.id, amount: p!.amount, method: input.paidMethod, paidOn: p!.purchasedOn, recordedBy });
+    return p!;
+  });
   return c.json(row, 201);
+});
+
+financeRoutes.post("/purchases/:id/payments", edit, async (c) => {
+  const id = idParam(c);
+  const input = await readBody(c, supplierPaymentSchema);
+  if (input.paidOn > addDays(todayIST(), 1)) fail(400, "The payment date is in the future", { field: "paidOn" });
+  const db = await getDb();
+  const row = await db.transaction(async (tx) => {
+    // Lock the purchase so two people paying it at once can't pay more than is owed.
+    const [p] = await tx.select().from(purchases).where(eq(purchases.id, id)).for("update");
+    if (!p) fail(404, "Purchase not found");
+    const paid = await tx.select({ amount: supplierPayments.amount }).from(supplierPayments).where(eq(supplierPayments.purchaseId, id));
+    const left = r2(p.amount - paid.reduce((s, x) => s + x.amount, 0));
+    if (left <= 0) fail(409, "This purchase is already paid in full");
+    if (input.amount > left) fail(400, `Only ₹${left.toLocaleString("en-IN")} is left to pay`, { field: "amount" });
+    const [created] = await tx
+      .insert(supplierPayments)
+      .values({ purchaseId: id, amount: input.amount, method: input.method, reference: input.reference ?? null, paidOn: input.paidOn, recordedBy: c.get("user").id })
+      .returning();
+    return created!;
+  });
+  return c.json(row, 201);
+});
+
+financeRoutes.delete("/supplier-payments/:id", requireAdmin, edit, async (c) => {
+  const db = await getDb();
+  const [row] = await db.delete(supplierPayments).where(eq(supplierPayments.id, idParam(c))).returning();
+  if (!row) fail(404, "Payment not found");
+  return c.json({ ok: true });
 });
 
 /** Recent purchases, for linking a stock-in to one (inventory is admin-only, so this is too). */
