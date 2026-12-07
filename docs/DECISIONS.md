@@ -80,9 +80,15 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | Daily production expense | Expense type "Daily production", entered per day (one or more entries) |
 | Returns | A credit against an order that lowers what's owed. A credit of 0 is allowed for items remade at no charge |
 | Purchases | Supplier, invoice, amount, description. The supplier is picked from the supplier list; a new name is added to the list automatically. Stock is added separately in Inventory by an admin and can be linked to the purchase |
+| Dashboard cards (client request, 7 Dec) | Always shown on Overview, all about the current month: overall expenses, expense (item level), stock purchase, vendor payments to be made, compare last 3 months expenses. The nine earlier cards are widgets, saved per person like Sales and Vendors. The date range sits above the widgets and changes only those |
+| Overall expenses | Expenses **plus** stock purchases, with the split shown (user's choice). A purchase counts on the day it was bought, not the day it was paid, and paying a supplier never counts as a second expense |
+| Expense (item level) | This month's expense entries grouped by type, each type opening to its entries (user's choice) |
+| Vendor payments to be made | What Vawe owes its **suppliers** for purchases (user's choice), not what vendors owe Vawe, which stays under "To be received". Earliest due first, then purchases with no due date |
+| Paying suppliers | A purchase is saved as still to be paid, with an optional "Pay by" date, or as paid in full. Finance edit records full or part payments, never more than is left. Purchases entered before this existed count as unpaid until a payment is recorded |
+| Compare last 3 months expenses | This month so far against the average of the 3 months before, each up to the same day of the month (user's choice, same rule as Sales) |
 | Invoices | The OMS doesn't create GST invoices. It tracks amounts (assumes invoicing stays in Tally/Zoho) |
 | Payment methods | Cash, UPI, bank transfer, cheque |
-| Deleting payments or expenses | Admins only, for mistakes |
+| Deleting payments (received or to suppliers) or expenses | Admins only, for mistakes |
 
 ## Inventory
 

@@ -7,6 +7,7 @@ import {
   PAYMENT_METHOD_LABELS,
   STAGE_LABELS,
   type ExpenseView,
+  type FinanceSpending,
   type FinanceSummary,
   type PaymentView,
   type PurchaseView,
@@ -14,7 +15,7 @@ import {
   type ReturnView,
 } from "@vawe/shared";
 import { StatTile } from "@/components/charts";
-import { AddExpense, AddPurchase, AddReturn, DeleteRow, RecordPayment } from "@/components/finance/finance-forms";
+import { AddExpense, AddPurchase, AddReturn, DeleteRow, PaySupplier, RecordPayment } from "@/components/finance/finance-forms";
 import { FinanceOverview } from "@/components/finance/finance-overview";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { Badge, Card, PageHeader } from "@/components/ui";
@@ -35,7 +36,7 @@ const TABS = [
   { value: "purchases", label: "Purchases" },
 ];
 
-type Search = { tab?: string; from?: string; to?: string; record?: string; category?: string };
+type Search = { tab?: string; from?: string; to?: string; record?: string; category?: string; unpaid?: string };
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requireMe();
@@ -55,7 +56,16 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   let actions: React.ReactNode = null;
 
   if (tab === "overview") {
-    const [summary, exps] = await Promise.all([apiGet<FinanceSummary>(`/v1/finance/summary?${range}`), apiGet<ExpenseView[]>(`/v1/expenses?${range}`)]);
+    // The client's cards are always about the current month; the range is for the widgets.
+    const month = `from=${monthStart(today)}&to=${today}`;
+    const [summary, exps, spending, monthExps, monthPurchases, payables] = await Promise.all([
+      apiGet<FinanceSummary>(`/v1/finance/summary?${range}`),
+      apiGet<ExpenseView[]>(`/v1/expenses?${range}`),
+      apiGet<FinanceSpending>("/v1/finance/spending"),
+      apiGet<ExpenseView[]>(`/v1/expenses?${month}`),
+      apiGet<PurchaseView[]>(`/v1/purchases?${month}`),
+      apiGet<PurchaseView[]>("/v1/finance/payables"),
+    ]);
     if (!summary.ok) return <LoadError message={summary.error.error} />;
     const s = summary.data;
     const production = s.daily.map((d) => ({
@@ -63,10 +73,18 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       value: exps.ok ? exps.data.filter((e) => e.category === "production" && e.spentOn === d.date).reduce((t, e) => t + e.amount, 0) : 0,
     }));
     body = (
-      <div className="space-y-5">
-        {rangePicker}
-        <FinanceOverview s={s} production={production} />
-      </div>
+      <FinanceOverview
+        s={s}
+        production={production}
+        spending={spending.ok ? spending.data : null}
+        expenses={monthExps.ok ? monthExps.data : null}
+        purchases={monthPurchases.ok ? monthPurchases.data : null}
+        payables={payables.ok ? payables.data : null}
+        widgets={me.widgets.finance}
+        rangePicker={rangePicker}
+        editable={editable}
+        canDelete={isAdmin}
+      />
     );
   } else if (tab === "receivables") {
     const res = await apiGet<Receivable[]>("/v1/finance/receivables");
@@ -215,21 +233,39 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     );
     if (editable) actions = <AddReturn />;
   } else {
-    const res = await apiGet<PurchaseView[]>(`/v1/purchases?${range}`);
+    const unpaid = sp.unpaid === "1";
+    const res = await apiGet<PurchaseView[]>(unpaid ? "/v1/finance/payables" : `/v1/purchases?${range}`);
     if (!res.ok) return <LoadError message={res.error.error} />;
     body = (
       <div className="space-y-4">
-        {rangePicker}
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { on: !unpaid, href: "/finance?tab=purchases", label: "All purchases" },
+            { on: unpaid, href: "/finance?tab=purchases&unpaid=1", label: "To be paid" },
+          ].map((c) => (
+            <Link key={c.label} href={c.href} className={cx("rounded-full border px-3 py-1 text-[13px]", c.on ? "border-brand bg-brand-soft text-brand" : "border-line bg-surface text-ink-2 hover:bg-surface-2")}>
+              {c.label}
+            </Link>
+          ))}
+        </div>
+        {!unpaid && rangePicker}
         <LedgerTable
-          total={res.data.reduce((s, p) => s + p.amount, 0)}
+          total={res.data.reduce((s, p) => s + (unpaid ? p.outstanding : p.amount), 0)}
           rows={res.data.map((p) => ({
             id: p.id,
             date: p.purchasedOn,
             title: `${p.supplierName}${p.invoiceNo ? ` · ${p.invoiceNo}` : ""}`,
-            sub: [p.description, p.recordedByName && `by ${p.recordedByName}`].filter(Boolean).join(" · "),
-            amount: p.amount,
+            sub: [
+              unpaid ? (p.dueOn ? `${p.dueOn < today ? "Was due" : "Due"} ${dayLabel(p.dueOn)}` : "No due date") : p.outstanding > 0 ? `${money(p.outstanding)} to pay` : "Paid",
+              p.description,
+              p.recordedByName && `by ${p.recordedByName}`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            amount: unpaid ? p.outstanding : p.amount,
+            action: editable ? <PaySupplier purchase={p} canDelete={isAdmin} /> : undefined,
           }))}
-          empty="No purchases in this range."
+          empty={unpaid ? "Every purchase is paid." : "No purchases in this range."}
         />
       </div>
     );
@@ -260,7 +296,7 @@ function LedgerTable({
   empty,
   tone,
 }: {
-  rows: { id: string; date: string; title: string; sub: string; amount: number; del?: string }[];
+  rows: { id: string; date: string; title: string; sub: string; amount: number; del?: string; action?: React.ReactNode }[];
   total: number;
   empty: string;
   tone?: "good" | "bad";
@@ -285,6 +321,7 @@ function LedgerTable({
                 {r.sub && <p className="truncate text-[12.5px] text-ink-3">{r.sub}</p>}
               </div>
               <p className={cx("shrink-0 font-semibold tabular-nums", tone === "good" && "text-good", tone === "bad" && "text-bad")}>{money(r.amount)}</p>
+              {r.action}
               {r.del && <DeleteRow path={r.del} label="this entry" />}
             </li>
           ))}

@@ -330,12 +330,32 @@ export const purchases = pgTable(
     supplierName: text("supplier_name").notNull(),
     invoiceNo: text("invoice_no"),
     purchasedOn: day("purchased_on").notNull(),
+    // When the supplier is to be paid. Empty if no date was agreed.
+    dueOn: day("due_on"),
     amount: money("amount").notNull(),
     description: text("description"),
     recordedBy: userRef("recorded_by"),
     createdAt: createdAt(),
   },
   (t) => [index("purchases_date_idx").on(t.purchasedOn), index("purchases_supplier_idx").on(t.supplierId)],
+);
+
+// Money Vawe paid a supplier against a purchase. What's left of the purchase is still to be paid.
+export const supplierPayments = pgTable(
+  "supplier_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "restrict" }),
+    amount: money("amount").notNull(),
+    method: paymentMethod("method").notNull(),
+    reference: text("reference"),
+    paidOn: day("paid_on").notNull(),
+    recordedBy: userRef("recorded_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("supplier_payments_purchase_idx").on(t.purchaseId)],
 );
 
 // ---------- Inventory ----------

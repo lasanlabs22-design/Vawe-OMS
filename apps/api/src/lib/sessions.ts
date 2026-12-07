@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { and, eq, gt, ne } from "drizzle-orm";
 import { sessions, userPermissions, userPhotos, users, type Db } from "@vawe/db";
-import { WIDGETS, type OverviewWidget, type PermissionKey, type Permissions, type SalesWidget, type VendorWidget } from "@vawe/shared";
+import { WIDGETS, type FinanceWidget, type OverviewWidget, type PermissionKey, type Permissions, type SalesWidget, type VendorWidget } from "@vawe/shared";
 import { env } from "../env";
 import type { AuthedUser, Scope } from "../types";
 import { clientIp } from "./http";
@@ -112,6 +112,7 @@ export async function readSession(c: Context, db: Db, scope: Scope): Promise<{ u
         vendors: user.vendorWidgets.filter((w): w is VendorWidget => (WIDGETS.vendors as readonly string[]).includes(w)),
         sales: user.salesWidgets.filter((w): w is SalesWidget => (WIDGETS.sales as readonly string[]).includes(w)),
         overview: user.overviewWidgets.filter((w): w is OverviewWidget => (WIDGETS.overview as readonly string[]).includes(w)),
+        finance: user.financeWidgets.filter((w): w is FinanceWidget => (WIDGETS.finance as readonly string[]).includes(w)),
       },
     },
   };

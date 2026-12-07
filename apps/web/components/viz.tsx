@@ -454,7 +454,8 @@ export function MirrorColumns({
       <div className="mt-1 flex gap-[3px] text-[10.5px] text-ink-3">
         {points.map((p, i) => (
           <span key={p.title} className="min-w-0 flex-1 text-center whitespace-nowrap">
-            {i % showEvery === 0 ? p.label : ""}
+            {/* None right at the end, where it would run off the card. */}
+            {i % showEvery === 0 && points.length - i > showEvery / 2 ? p.label : ""}
           </span>
         ))}
       </div>
@@ -479,7 +480,20 @@ export function MirrorColumns({
  * Categories as rings around one centre, longest arc = biggest amount. One colour; each ring is
  * named at its start, so identity never depends on colour.
  */
-export function RadialBars({ rows, color = "var(--chart-2)", size = 220, format = (n) => n.toLocaleString("en-IN") }: { rows: { label: string; value: number }[]; color?: string; size?: number; format?: (n: number) => string }) {
+export function RadialBars({
+  rows,
+  color = "var(--chart-2)",
+  size = 220,
+  format = (n) => n.toLocaleString("en-IN"),
+  halfWidth = false,
+}: {
+  rows: { label: string; value: number }[];
+  color?: string;
+  size?: number;
+  format?: (n: number) => string;
+  /** In a card half the page wide: names go under the rings on medium screens, where both don't fit. */
+  halfWidth?: boolean;
+}) {
   const [ref, seen] = useSeen<HTMLDivElement>();
   const sorted = [...rows].sort((a, b) => b.value - a.value);
   const max = Math.max(1, ...sorted.map((r) => r.value));
@@ -487,7 +501,7 @@ export function RadialBars({ rows, color = "var(--chart-2)", size = 220, format 
   const gap = 6;
   const c = size / 2;
   return (
-    <div ref={ref} className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+    <div ref={ref} className={cx("flex flex-col items-center gap-4 sm:flex-row sm:items-center", halfWidth && "md:flex-col xl:flex-row")}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0" role="img" aria-label={sorted.map((r) => `${r.label}: ${format(r.value)}`).join(", ")}>
         {sorted.map((r, i) => {
           const radius = c - ring / 2 - i * (ring + gap);

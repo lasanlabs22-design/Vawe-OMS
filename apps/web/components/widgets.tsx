@@ -19,6 +19,7 @@ export function WidgetSection<W extends string>({
   meta,
   render,
   emptyHint,
+  toolbar,
 }: {
   page: WidgetPage;
   /** Every widget the page offers, in the order the picker lists them. */
@@ -27,6 +28,8 @@ export function WidgetSection<W extends string>({
   meta: Record<W, WidgetMeta>;
   render: (id: W) => ReactNode;
   emptyHint: string;
+  /** Controls for the widgets only (e.g. their date range), shown once there is a widget to control. */
+  toolbar?: ReactNode;
 }) {
   const [widgets, setWidgets] = useState(saved);
   const [picking, setPicking] = useState(false);
@@ -63,6 +66,7 @@ export function WidgetSection<W extends string>({
           <Alert>{error}</Alert>
         </div>
       )}
+      {toolbar && widgets.length > 0 && <div className="mb-4">{toolbar}</div>}
       {widgets.length === 0 ? (
         <button
           type="button"

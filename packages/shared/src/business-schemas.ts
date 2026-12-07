@@ -211,12 +211,24 @@ export const supplierSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-export const purchaseSchema = z.object({
-  supplierName: required("the supplier", 160),
-  invoiceNo: text(60),
-  purchasedOn: isoDay,
+export const purchaseSchema = z
+  .object({
+    supplierName: required("the supplier", 160),
+    invoiceNo: text(60),
+    purchasedOn: isoDay,
+    amount: positiveMoney("the amount"),
+    description: text(1000),
+    dueOn: optionalDay,
+    /** Set when it was paid in full on the spot: how. Otherwise the amount is still to be paid. */
+    paidMethod: z.enum(PAYMENT_METHODS).nullable().optional(),
+  })
+  .refine((p) => !p.dueOn || p.dueOn >= p.purchasedOn, { message: "The due date is before the purchase date", path: ["dueOn"] });
+
+export const supplierPaymentSchema = z.object({
   amount: positiveMoney("the amount"),
-  description: text(1000),
+  method: z.enum(PAYMENT_METHODS),
+  reference: text(120),
+  paidOn: isoDay,
 });
 
 // ---------- Inventory ----------
