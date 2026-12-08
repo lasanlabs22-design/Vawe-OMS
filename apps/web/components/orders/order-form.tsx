@@ -80,6 +80,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     expectedDelivery: order?.expectedDelivery ?? "",
     notes: order?.notes ?? "",
   });
+  const [urgent, setUrgent] = useState(order?.urgent ?? false);
   // Item keys (and the field ids built from them) must match between the server render and the
   // browser, so the first ones are their positions; later ones come from a per-form counter.
   const nextKey = useRef(1000);
@@ -161,7 +162,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     setBusy(true);
     setError(null);
     try {
-      const body = { vendorId, ...details, items: payload.items };
+      const body = { vendorId, ...details, urgent, items: payload.items };
       const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}`, body) : await api<OrderDetail>("POST", "/v1/orders", body);
       router.push(`/orders/${saved.id}`);
       router.refresh();
@@ -238,6 +239,13 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
             <Field label="Expected delivery" htmlFor="expectedDelivery" optional hint="Blank: 2 working days after the order date">
               <Input id="expectedDelivery" type="date" value={details.expectedDelivery} min={details.orderDate} onChange={(e) => setD("expectedDelivery", e.target.value)} />
             </Field>
+            <label className="flex cursor-pointer items-start gap-3 sm:col-span-2">
+              <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} className="mt-0.5 size-4.5 shrink-0 accent-brand" />
+              <span className="text-sm">
+                <span className="font-medium">Urgent order</span>
+                <span className="block text-[13px] text-ink-3">Listed under Urgent orders on the Orders page until it's dispatched</span>
+              </span>
+            </label>
           </div>
         </Card>
 

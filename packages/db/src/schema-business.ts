@@ -171,6 +171,8 @@ export const orders = pgTable(
     onHold: boolean("on_hold").notNull().default(false),
     holdReason: text("hold_reason"),
     heldAt: timestamp("held_at", { withTimezone: true }),
+    // Marked by staff, on the order form or the order page.
+    urgent: boolean("urgent").notNull().default(false),
     // The estimate (ex-GST subtotal, discount, GST, total) and how it was worked out.
     subtotal: money("subtotal").notNull().default(0),
     discountPercent: numeric("discount_percent", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
@@ -234,7 +236,7 @@ export const orderEvents = pgTable(
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull(), // created | stage | hold | release | edited | cancelled | payment | return
+    kind: text("kind").notNull(), // created | stage | hold | release | urgent | edited | cancelled | payment | return
     fromStage: orderStage("from_stage"),
     toStage: orderStage("to_stage"),
     note: text("note"),

@@ -45,7 +45,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <UrlStateProvider>
         {header}
         <Tabs tabs={TABS} value={tab} />
-        {insights.ok ? <OrdersOverview d={insights.data} /> : <LoadError message={insights.error.error} />}
+        {insights.ok ? <OrdersOverview d={insights.data} widgets={me.widgets.orders} /> : <LoadError message={insights.error.error} />}
       </UrlStateProvider>
     );
   }

@@ -47,6 +47,7 @@ export const users = pgTable(
     salesWidgets: text("sales_widgets").array().notNull().default(sql`'{}'::text[]`),
     overviewWidgets: text("overview_widgets").array().notNull().default(sql`'{}'::text[]`),
     financeWidgets: text("finance_widgets").array().notNull().default(sql`'{}'::text[]`),
+    orderWidgets: text("order_widgets").array().notNull().default(sql`'{}'::text[]`),
     passwordHash: text("password_hash").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     // Set whenever someone else chose the password (new account, admin reset).

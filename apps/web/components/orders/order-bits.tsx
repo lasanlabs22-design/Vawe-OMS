@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PauseCircle } from "lucide-react";
+import { Flame, PauseCircle } from "lucide-react";
 import { stagePhase, STAGE_LABELS, type OrderListItem, type OrderStage } from "@vawe/shared";
 import { dayLabel } from "@/lib/dates";
 import { money } from "@/lib/format";
@@ -8,10 +8,17 @@ import { Badge, Card } from "../ui";
 
 const PHASE_TONE = { pre: "neutral", production: "brand", done: "good", cancelled: "bad" } as const;
 
-export function StageBadge({ stage, onHold }: { stage: OrderStage; onHold?: boolean }) {
+export function StageBadge({ stage, onHold, urgent }: { stage: OrderStage; onHold?: boolean; urgent?: boolean }) {
+  // Once it's on its way, urgent no longer matters.
+  const showUrgent = urgent && ["pre", "production"].includes(stagePhase(stage));
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Badge tone={PHASE_TONE[stagePhase(stage)]}>{STAGE_LABELS[stage]}</Badge>
+      {showUrgent && (
+        <Badge tone="bad">
+          <Flame size={12} className="mr-1" aria-hidden /> Urgent
+        </Badge>
+      )}
       {onHold && (
         <Badge tone="warn">
           <PauseCircle size={12} className="mr-1" aria-hidden /> On hold
@@ -54,7 +61,7 @@ export function OrderTable({ orders, showVendor = true, empty = "No orders yet."
                   <p className="text-[12px] text-ink-3">{[o.customerName && o.projectName ? o.customerName : null, o.location].filter(Boolean).join(" · ")}</p>
                 </td>
                 <td className="px-3 py-3">
-                  <StageBadge stage={o.stage} onHold={o.onHold} />
+                  <StageBadge stage={o.stage} onHold={o.onHold} urgent={o.urgent} />
                 </td>
                 <td className="px-3 py-3 text-right font-medium tabular-nums">{money(o.total)}</td>
                 <td className={cx("px-4 py-3 text-right tabular-nums sm:px-5", o.paid >= o.total - 0.5 ? "text-good" : "text-ink-2")}>

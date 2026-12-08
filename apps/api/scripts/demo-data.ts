@@ -124,6 +124,7 @@ for (let i = 0; i < total; i++) {
     source,
     sourceDetail,
     orderDate,
+    urgent: i % 8 === 0,
     items: Array.from({ length: between(1, 4) }, item),
   });
   // Older orders are further along.
