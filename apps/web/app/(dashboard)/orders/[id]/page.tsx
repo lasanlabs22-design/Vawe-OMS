@@ -33,7 +33,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight tabular-nums">
-            {o.code} <StageBadge stage={o.stage} onHold={o.onHold} />
+            {o.code} <StageBadge stage={o.stage} onHold={o.onHold} urgent={o.urgent} />
           </h1>
           <p className="mt-1 text-sm text-ink-2">
             <Link href={`/vendors/${o.vendorId}`} className="font-medium hover:text-brand">

@@ -152,6 +152,7 @@ export interface OrderListItem {
   stage: OrderStage;
   onHold: boolean;
   holdReason: string | null;
+  urgent: boolean;
   orderDate: string;
   expectedDelivery: string | null;
   total: number;
@@ -324,8 +325,52 @@ export interface OrderBoard {
   overdueDelivery: number;
 }
 
+/** One order as the Orders overview cards list it. */
+export interface OrderCardRow {
+  id: string;
+  code: string;
+  /** The vendor, or the customer for a walk-in order. */
+  name: string;
+  stage: OrderStage;
+  onHold: boolean;
+  urgent: boolean;
+  orderDate: string;
+  expectedDelivery: string | null;
+  /** Before GST. */
+  value: number;
+  paid: number;
+  shutters: number;
+  /** Days at the current stage. */
+  waitingDays: number;
+  /** Days past the expected delivery date, 0 when on time or already dispatched. */
+  daysLate: number;
+}
+
+export interface OrderProductRow {
+  orderType: string;
+  orders: number;
+  shutters: number;
+  pre: number;
+  production: number;
+  dispatched: number;
+  /** The open orders with this product; `shutters` counts only this product's. */
+  list: { id: string; code: string; name: string; stage: OrderStage; shutters: number }[];
+}
+
 /** Everything the Orders overview draws. */
 export interface OrderInsights {
+  /** Placed in the last 7 days, newest first. */
+  newOrders: { today: number; weekBefore: number; list: OrderCardRow[] };
+  awaitingDwg: OrderCardRow[];
+  awaitingEstimate: OrderCardRow[];
+  productionQueue: OrderCardRow[];
+  delayed: OrderCardRow[];
+  urgent: OrderCardRow[];
+  readyToDispatch: OrderCardRow[];
+  /** Orders received (not cancelled) and how many of them aren't delivered yet. */
+  received: { overall: { received: number; pending: number }; month: { received: number; pending: number } };
+  /** Orders not delivered yet, per order type. */
+  products: OrderProductRow[];
   phases: { pre: number; production: number; dispatched: number };
   stages: { stage: OrderStage; count: number }[];
   delivery: { onTrack: number; late: number; noDate: number };

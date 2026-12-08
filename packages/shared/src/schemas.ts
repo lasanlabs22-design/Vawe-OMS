@@ -78,6 +78,7 @@ export const WIDGETS = {
   sales: ["month-hero", "by-month", "calendar", "what-sold"],
   overview: ["sales-month", "where-orders", "production-flow", "collected", "order-activity", "owed-by-age", "vendor-health", "stock"],
   finance: ["collected", "delivered-unpaid", "owed-by-age", "cash-flow", "expense-types", "production-cost", "pay-methods", "returns", "purchases"],
+  orders: ["where-orders", "production-flow", "delivery-promise", "on-hold", "waiting-longest", "being-made", "intake"],
 } as const;
 export type WidgetPage = keyof typeof WIDGETS;
 export const WIDGET_PAGES = Object.keys(WIDGETS) as WidgetPage[];
@@ -86,6 +87,7 @@ export type VendorWidget = PageWidget<"vendors">;
 export type SalesWidget = PageWidget<"sales">;
 export type OverviewWidget = PageWidget<"overview">;
 export type FinanceWidget = PageWidget<"finance">;
+export type OrdersWidget = PageWidget<"orders">;
 export type SavedWidgets = { [P in WidgetPage]: PageWidget<P>[] };
 
 export const widgetsSchema = (page: WidgetPage) =>

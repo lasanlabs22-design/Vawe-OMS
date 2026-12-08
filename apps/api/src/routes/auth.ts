@@ -106,13 +106,13 @@ export function authRoutes(scope: Scope) {
     return c.json({ ok: true });
   });
 
-  // Which extra cards this person shows on a dashboard page (vendors, sales, overview, finance). Only changes their own view.
+  // Which extra cards this person shows on a dashboard page (vendors, sales, overview, finance, orders). Only changes their own view.
   r.put("/widgets/:page", requireSession(scope), async (c) => {
     const me = c.get("user");
     const page = c.req.param("page") as WidgetPage;
     if (!WIDGET_PAGES.includes(page)) fail(404, "No such page");
     const { widgets } = await readBody(c, widgetsSchema(page));
-    const column = ({ vendors: "vendorWidgets", sales: "salesWidgets", overview: "overviewWidgets", finance: "financeWidgets" } as const)[page];
+    const column = ({ vendors: "vendorWidgets", sales: "salesWidgets", overview: "overviewWidgets", finance: "financeWidgets", orders: "orderWidgets" } as const)[page];
     const db = await getDb();
     await db
       .update(users)

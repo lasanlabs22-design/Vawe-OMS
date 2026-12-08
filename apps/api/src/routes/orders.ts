@@ -20,6 +20,7 @@ import {
   type Estimate,
   type GlassGroup,
   type OrderBoard,
+  type OrderCardRow,
   type OrderDetail,
   type OrderFamily,
   type OrderInsights,
@@ -28,10 +29,11 @@ import {
   type OrderShareLink,
   type OrderStage,
   type PricedItemInput,
+  urgentSchema,
 } from "@vawe/shared";
 import { env } from "../env";
 import { nextOrderCode } from "../lib/counters";
-import { addDays, addWorkdays, isDay, todayIST } from "../lib/dates";
+import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST } from "../lib/dates";
 import { fail, idParam, readBody } from "../lib/http";
 import { getDefaultRates } from "../lib/settings";
 import { shareMessage, shareToken, toShare } from "../lib/share";
@@ -110,6 +112,7 @@ export async function listOrders(db: Db, f: OrderFilter = {}): Promise<OrderList
     stage: o.stage,
     onHold: o.onHold,
     holdReason: o.holdReason,
+    urgent: o.urgent,
     orderDate: o.orderDate,
     expectedDelivery: o.expectedDelivery,
     total: o.total,
@@ -158,7 +161,9 @@ orderRoutes.get("/orders/insights", view, async (c) => {
   const db = await getDb();
   const today = todayIST();
   const now = Date.now();
-  const active = await db
+  const weekFrom = addDays(today, -6);
+  // Every order not delivered yet, plus the last week's (a new order may already be delivered).
+  const rows = await db
     .select({
       id: orders.id,
       code: orders.code,
@@ -166,25 +171,89 @@ orderRoutes.get("/orders/insights", view, async (c) => {
       onHold: orders.onHold,
       holdReason: orders.holdReason,
       heldAt: orders.heldAt,
+      urgent: orders.urgent,
+      orderDate: orders.orderDate,
       expected: orders.expectedDelivery,
+      value: sql<number>`${orders.subtotal} - ${orders.discountAmount}`.mapWith(Number),
       stageChangedAt: orders.stageChangedAt,
       vendorName: vendors.firmName,
+      isWalkIn: vendors.isWalkIn,
+      customerName: orders.customerName,
     })
     .from(orders)
     .innerJoin(vendors, eq(vendors.id, orders.vendorId))
-    .where(sql`${orders.stage} not in ('delivered', 'cancelled')`);
+    .where(and(ne(orders.stage, "cancelled"), or(ne(orders.stage, "delivered"), gte(orders.orderDate, weekFrom))))
+    .orderBy(desc(orders.orderDate), desc(orders.createdAt));
+  const active = rows.filter((r) => r.stage !== "delivered");
 
   const daysSince = (d: Date | null) => (d ? Math.floor((now - d.getTime()) / 86_400_000) : 0);
   const pre = ["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"];
   const stageList = ORDER_STAGES.filter((s) => s !== "delivered" && s !== "cancelled");
 
-  const mixRows = active.length
+  const ids = rows.map((r) => r.id);
+  const perType = ids.length
     ? await db
-        .select({ orderType: orderItems.orderType, shutters: sql<number>`sum(${orderItems.quantity})`.mapWith(Number) })
+        .select({ orderId: orderItems.orderId, orderType: orderItems.orderType, shutters: sql<number>`sum(${orderItems.quantity})`.mapWith(Number) })
         .from(orderItems)
-        .where(inArray(orderItems.orderId, active.map((a) => a.id)))
-        .groupBy(orderItems.orderType)
+        .where(inArray(orderItems.orderId, ids))
+        .groupBy(orderItems.orderId, orderItems.orderType)
     : [];
+  const paidRows = ids.length
+    ? await db
+        .select({ orderId: payments.orderId, paid: sql<number>`sum(${payments.amount})`.mapWith(Number) })
+        .from(payments)
+        .where(inArray(payments.orderId, ids))
+        .groupBy(payments.orderId)
+    : [];
+  const paidBy = new Map(paidRows.map((p) => [p.orderId, p.paid]));
+  const shuttersBy = new Map<string, number>();
+  for (const t of perType) shuttersBy.set(t.orderId, (shuttersBy.get(t.orderId) ?? 0) + t.shutters);
+
+  const toRow = (r: (typeof rows)[number]): OrderCardRow => ({
+    id: r.id,
+    code: r.code,
+    name: r.isWalkIn ? (r.customerName ?? r.vendorName) : r.vendorName,
+    stage: r.stage,
+    onHold: r.onHold,
+    urgent: r.urgent,
+    orderDate: r.orderDate,
+    expectedDelivery: r.expected,
+    value: Math.round(r.value),
+    paid: paidBy.get(r.id) ?? 0,
+    shutters: shuttersBy.get(r.id) ?? 0,
+    waitingDays: daysBetween(toDay(r.stageChangedAt), today),
+    daysLate: r.expected && r.expected < today && !["dispatched", "delivered"].includes(r.stage) ? daysBetween(r.expected, today) : 0,
+  });
+  const open = active.map(toRow);
+  const notDispatched = open.filter((r) => r.stage !== "dispatched");
+  const longestFirst = (a: OrderCardRow, b: OrderCardRow) => b.waitingDays - a.waitingDays;
+  const at = (stage: OrderStage) => open.filter((r) => r.stage === stage).sort(longestFirst);
+  const newOrders = rows.filter((r) => r.orderDate >= weekFrom).map(toRow);
+
+  const month = today.slice(0, 7);
+  const inMonth = sql`to_char(${orders.orderDate}, 'YYYY-MM') = ${month}`;
+  const pending = sql`${orders.stage} <> 'delivered'`;
+  const [totals] = await db
+    .select({
+      received: sql<number>`count(*)`.mapWith(Number),
+      pending: sql<number>`count(*) filter (where ${pending})`.mapWith(Number),
+      monthReceived: sql<number>`count(*) filter (where ${inMonth})`.mapWith(Number),
+      monthPending: sql<number>`count(*) filter (where ${inMonth} and ${pending})`.mapWith(Number),
+      weekBefore: sql<number>`count(*) filter (where ${orders.orderDate} >= ${addDays(weekFrom, -7)} and ${orders.orderDate} < ${weekFrom})`.mapWith(Number),
+    })
+    .from(orders)
+    .where(ne(orders.stage, "cancelled"));
+
+  const openIds = new Set(open.map((r) => r.id));
+  const products = [...new Set(perType.filter((t) => openIds.has(t.orderId)).map((t) => t.orderType))].map((orderType) => {
+    const list = open.flatMap((r) => {
+      const t = perType.find((p) => p.orderId === r.id && p.orderType === orderType);
+      return t ? [{ id: r.id, code: r.code, name: r.name, stage: r.stage, shutters: t.shutters }] : [];
+    });
+    const dispatched = list.filter((r) => r.stage === "dispatched").length;
+    const before = list.filter((r) => pre.includes(r.stage)).length;
+    return { orderType, orders: list.length, shutters: list.reduce((s, r) => s + r.shutters, 0), pre: before, production: list.length - before - dispatched, dispatched, list };
+  });
 
   const from = addDays(today, -83);
   const perDay = await db
@@ -198,6 +267,16 @@ orderRoutes.get("/orders/insights", view, async (c) => {
 
   const notOut = active.filter((a) => a.stage !== "dispatched");
   const insights: OrderInsights = {
+    newOrders: { today: newOrders.filter((r) => r.orderDate === today).length, weekBefore: totals!.weekBefore, list: newOrders },
+    awaitingDwg: at("dwg_confirmation"),
+    awaitingEstimate: at("estimate_confirmation"),
+    // The ones that can go now (advance received) first.
+    productionQueue: at("awaiting_payment").sort((a, b) => Number(b.paid > 0) - Number(a.paid > 0)),
+    delayed: notDispatched.filter((r) => r.daysLate > 0).sort((a, b) => b.daysLate - a.daysLate),
+    urgent: notDispatched.filter((r) => r.urgent).sort((a, b) => (a.expectedDelivery ?? "9999").localeCompare(b.expectedDelivery ?? "9999")),
+    readyToDispatch: at("route_planning"),
+    received: { overall: { received: totals!.received, pending: totals!.pending }, month: { received: totals!.monthReceived, pending: totals!.monthPending } },
+    products: products.sort((a, b) => b.orders - a.orders || b.shutters - a.shutters),
     phases: {
       pre: active.filter((a) => pre.includes(a.stage)).length,
       production: active.filter((a) => !pre.includes(a.stage) && a.stage !== "dispatched").length,
@@ -214,10 +293,10 @@ orderRoutes.get("/orders/insights", view, async (c) => {
       .map((a) => ({ id: a.id, code: a.code, vendorName: a.vendorName, reason: a.holdReason, daysHeld: daysSince(a.heldAt) }))
       .sort((a, b) => b.daysHeld - a.daysHeld),
     waiting: active
-      .map((a) => ({ id: a.id, code: a.code, vendorName: a.vendorName, stage: a.stage, days: daysSince(a.stageChangedAt), onHold: a.onHold }))
+      .map((a) => ({ id: a.id, code: a.code, vendorName: a.vendorName, stage: a.stage, days: daysBetween(toDay(a.stageChangedAt), today), onHold: a.onHold }))
       .sort((a, b) => b.days - a.days)
       .slice(0, 6),
-    mix: mixRows.sort((a, b) => b.shutters - a.shutters),
+    mix: products.map((p) => ({ orderType: p.orderType, shutters: p.shutters })).sort((a, b) => b.shutters - a.shutters),
     intake,
   };
   return c.json(insights);
@@ -286,6 +365,7 @@ export async function loadOrderDetail(db: Db, id: string): Promise<OrderDetail |
     onHold: o.onHold,
     holdReason: o.holdReason,
     heldAt: o.heldAt?.toISOString() ?? null,
+    urgent: o.urgent,
     orderDate: o.orderDate,
     expectedDelivery: o.expectedDelivery,
     deliveredAt: o.deliveredAt?.toISOString() ?? null,
@@ -512,6 +592,7 @@ orderRoutes.post("/orders", edit, async (c) => {
         orderDate: input.orderDate,
         // The workbook's rule: two working days after the order date, unless set.
         expectedDelivery: input.expectedDelivery ?? addWorkdays(input.orderDate, 2),
+        urgent: input.urgent ?? false,
         notes: input.notes ?? null,
         createdBy: me.id,
         ...totalsOf(est),
@@ -561,6 +642,7 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       sourceDetail: input.sourceDetail ?? null,
       orderDate: input.orderDate,
       expectedDelivery: input.expectedDelivery ?? existing.expectedDelivery,
+      urgent: input.urgent ?? existing.urgent,
       notes: input.notes ?? null,
       updatedAt: new Date(),
     };
@@ -659,6 +741,20 @@ orderRoutes.post("/orders/:id/release", edit, async (c) => {
   if (!o.onHold) return c.json(await loadOrderDetail(db, id));
   await db.update(orders).set({ onHold: false, holdReason: null, heldAt: null, updatedAt: new Date() }).where(eq(orders.id, id));
   await db.insert(orderEvents).values({ orderId: id, kind: "release", note: note ?? "Materials arrived", userId: c.get("user").id });
+  return c.json(await loadOrderDetail(db, id));
+});
+
+orderRoutes.post("/orders/:id/urgent", edit, async (c) => {
+  const id = idParam(c);
+  const { urgent } = await readBody(c, urgentSchema);
+  const db = await getDb();
+  const [o] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  if (!o) fail(404, "Order not found");
+  if (["delivered", "cancelled", "dispatched"].includes(o.stage)) fail(409, "Only orders not dispatched yet can be marked urgent");
+  if (o.urgent !== urgent) {
+    await db.update(orders).set({ urgent, updatedAt: new Date() }).where(eq(orders.id, id));
+    await db.insert(orderEvents).values({ orderId: id, kind: "urgent", note: urgent ? "Marked urgent" : "No longer urgent", userId: c.get("user").id });
+  }
   return c.json(await loadOrderDetail(db, id));
 });
 

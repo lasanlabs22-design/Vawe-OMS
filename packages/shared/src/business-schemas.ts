@@ -159,6 +159,7 @@ export const orderSchema = z.object({
   sourceDetail: text(60),
   orderDate: isoDay,
   expectedDelivery: optionalDay,
+  urgent: z.boolean().optional(),
   notes: text(2000),
   items: z.array(orderItemSchema).min(1, "Add at least one item").max(100, "At most 100 items per order"),
 });
@@ -171,6 +172,7 @@ export const estimatePreviewSchema = z.object({
 
 export const stageChangeSchema = z.object({ stage: z.enum(ORDER_STAGES), note: text(500) });
 export const holdSchema = z.object({ reason: required("what's missing", 500) });
+export const urgentSchema = z.object({ urgent: z.boolean() });
 export const noteSchema = z.object({ note: text(500) });
 export const cancelSchema = z.object({ reason: required("why it's cancelled", 500) });
 

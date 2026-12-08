@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Ban, Check, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Flame, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
 import { PRODUCTION_STAGES, STAGE_FLOW, STAGE_LABELS, stagePhase, type OrderDetail, type OrderStage } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
 import { Alert, Button, cx, Dialog, Field, Input, Select } from "../ui";
@@ -111,6 +111,11 @@ export function OrderActions({ order }: { order: OrderDetail }) {
               <PauseCircle size={16} /> Hold for procurement
             </Button>
           ))}
+        {order.stage !== "delivered" && order.stage !== "dispatched" && (
+          <Button variant="secondary" onClick={() => run("urgent", { urgent: !order.urgent })} disabled={busy}>
+            <Flame size={16} /> {order.urgent ? "Remove urgent" : "Mark urgent"}
+          </Button>
+        )}
         {stagePhase(order.stage) === "pre" && (
           <Button variant="ghost" onClick={() => run("reprice", {})} disabled={busy} title="Recalculate with the vendor's current prices">
             <RefreshCw size={15} /> Reprice
