@@ -43,6 +43,29 @@ The OMS was built before every question to the client was answered. Where an ans
 | What a share link shows | `/s/<token>`, no sign-in: everything entered on the order (firm, customer, project, location, project manager and number, where it came from, dates, notes) and each item's specs, DWG drawing and live view (plays once on open). The user chose to include names and phones, knowing a forwarded link shows them too. No prices, payments, stage or history. The token is signed with `SHARE_SECRET`; links can't be revoked one by one, and changing the secret revokes all of them |
 | Live view in the order form | The DWG layout in colour (same box, handle bar, hinges and dividers), so the two always match. Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print |
 
+## Shutter order form (client's shutter notes, Dec 2026)
+
+The full comparison is in [SHUTTER-ORDER-NOTES.md](SHUTTER-ORDER-NOTES.md).
+
+| Question | Default used |
+| --- | --- |
+| Maximum height (written "2950/3000") | 2950 mm for sliding and profile shutters, the lower reading, so nothing taller goes through unconfirmed |
+| Units | Sizes in mm; only stock glass in feet (8 ft = 2438 mm) |
+| Outside the usual size | Sliding 600 to 1200 mm wide, profile up to 600 mm wide, both up to 2950 mm high. Outside these a dialog asks to confirm. Once confirmed the order goes ahead and the item shows "over size (confirmed)" |
+| "FTC" | The workbook's "FTC Sliding" order type. Its glass starts as "to be procured" (can be unticked) |
+| "Push to procurement" | Marks the item's glass "to be procured". It does not hold the order. On save, Procurement is told through the order's history and the Overview's Procurement card. Anyone with Orders edit marks it "Glass procured". Changing the glass that's needed puts it back on the list |
+| Glass above 8 ft | Asked for any item with glass, profile or sliding, once per height |
+| Sliding divisions | The divider is hidden on sliding items. After a design is uploaded, staff choose how many sections it has (1 to 12, numbered left to right, top to bottom) and an insert material for each, from the glass list |
+| Pricing with sections | Priced at the item's main glass / insert, as before. Sections are recorded for production |
+| Uploads | Pictures only (JPEG or PNG; PDFs not yet), shrunk in the browser to at most 2000 px and 680 KB, stored in the database. Not on the public share page |
+| Measurement taken by, site visit date | One each per order (in Order details), optional |
+| Customer name, P.M. name | Required, as starred in the client's sketch. Old orders need them filled in the next time they're saved |
+| Hinge position | Left, Right, Top or Bottom. Starts across from the handle and can't be on the handle's side. Older items keep hinges across from the handle |
+| More than 2 hinges / a divider | "Measured from" (top or bottom, or left or right for top/bottom hinges) and the measurement in mm, as text (several values allowed). Required. Shown on the DWG as text; the circles stay evenly spaced |
+| Profile hinge Yes / No | Only for profile types named 20 mm, air or pin ("Air/Fin" read as air and pin hinges, from the stock list). Defaults to No |
+| Decorative glass | "Etched Design" and "Pattern Glass" added, priced at the fluted/mirror rate. A reference picture can be uploaded for etched, digital print and pattern glass (optional) |
+| Hinge holes | 2 to 6 |
+
 ## Pricing
 
 The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`, with tests).

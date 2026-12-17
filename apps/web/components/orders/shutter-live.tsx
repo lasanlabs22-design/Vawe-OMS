@@ -320,7 +320,7 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
       )}
 
       {/* Hinge holes where the DWG draws its circles */}
-      <g key={`${item.hingeHoles}|${item.handlePosition}`}>
+      <g key={`${item.hingeHoles}|${item.handlePosition}|${item.hingePosition ?? ""}`}>
         {holes.map((c, i) => (
           <circle key={i} cx={c.cx} cy={c.cy} r={5} fill="#d4d8dc" stroke="#6f757b" strokeWidth={2} className="origin-center animate-pop [transform-box:fill-box]" style={{ animationDelay: `${i * 70}ms` }} />
         ))}
@@ -428,8 +428,8 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
         <Spec label="Frame" swatch={noProfile(item.frameColour) ? undefined : metal(item.frameColour)[1]} value={noProfile(item.frameColour) ? "No profile, glass only" : `${item.frameType} · ${item.frameColour}`} />
         <Spec label="Glass" swatch={glassSwatch(item.glassType)} value={item.glassType} />
         <Spec label="Handle" swatch={noHandle ? undefined : metal(item.handleColour)[1]} value={noHandle ? "No handle" : `${item.handleType} · ${item.handleColour} · ${item.handlePosition}`} />
-        <Spec label="Divider" value={item.divider} />
-        {!sliding && <Spec label="Hinges" value={String(item.hingeHoles)} />}
+        {(!sliding || !/no divider/i.test(item.divider)) && <Spec label="Divider" value={item.divider} />}
+        {!sliding && <Spec label="Hinges" value={`${item.hingeHoles}${layout.hingeEdge ? ` · ${layout.hingeEdge}` : ""}`} />}
       </dl>
     </section>
   );

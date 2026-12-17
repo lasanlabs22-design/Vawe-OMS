@@ -2,12 +2,22 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Copy, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, PackageSearch, Plus, Trash2 } from "lucide-react";
 import {
+  defaultHingePosition,
   HINGE_HOLE_OPTIONS,
+  HINGE_POSITIONS,
+  isDesignGlass,
+  isFtc,
+  MAX_SECTIONS,
+  measureEdges,
   ORDER_SOURCES,
+  profileHingeEligible,
+  sizeIssues,
+  SIZE_LIMITS,
   SOURCE_DETAILS,
   SOURCE_LABELS,
+  STOCK_GLASS_MAX_MM,
   type Catalog,
   type Estimate,
   type OrderDetail,
@@ -16,7 +26,8 @@ import {
 import { api, ApiFailure } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
-import { Alert, Button, Card, cx, Field, Input, Select } from "../ui";
+import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
+import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
 
@@ -36,6 +47,20 @@ type ItemDraft = {
   divider: string;
   hingeHoles: string;
   quantity: string;
+  toughened: boolean;
+  hasLock: boolean;
+  hingePosition: string;
+  profileHinge: boolean;
+  hingeFrom: string;
+  hingeMeasure: string;
+  dividerFrom: string;
+  dividerMeasure: string;
+  sizeConfirmed: boolean;
+  glassProcurement: boolean;
+  sections: string[];
+  measurementFileId: string | null;
+  designFileId: string | null;
+  glassFileId: string | null;
 };
 
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
@@ -58,10 +83,27 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     divider: "No Divider",
     hingeHoles: "4",
     quantity: "1",
+    toughened: false,
+    hasLock: false,
+    hingePosition: defaultHingePosition("Right"),
+    profileHinge: false,
+    hingeFrom: "",
+    hingeMeasure: "",
+    dividerFrom: "",
+    dividerMeasure: "",
+    sizeConfirmed: false,
+    glassProcurement: !!ot && isFtc(ot.name),
+    sections: [],
+    measurementFileId: null,
+    designFileId: null,
+    glassFileId: null,
     ...from,
     key,
   };
 }
+
+/** What the size dialog or the glass dialog is asking about. */
+type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
 export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendors: VendorOption[]; order?: OrderDetail }) {
   const router = useRouter();
@@ -74,6 +116,8 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     location: order?.location ?? "",
     pmName: order?.pmName ?? "",
     pmPhone: order?.pmPhone ?? "",
+    measuredBy: order?.measuredBy ?? "",
+    siteVisitDate: order?.siteVisitDate ?? "",
     source: (order?.source ?? "") as OrderSource | "",
     sourceDetail: order?.sourceDetail ?? "",
     orderDate: order?.orderDate ?? todayIST(),
@@ -101,6 +145,20 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
           divider: i.divider,
           hingeHoles: String(i.hingeHoles),
           quantity: String(i.quantity),
+          toughened: i.toughened,
+          hasLock: i.hasLock,
+          hingePosition: i.hingePosition ?? defaultHingePosition(i.handlePosition),
+          profileHinge: i.profileHinge ?? false,
+          hingeFrom: i.hingeFrom ?? "",
+          hingeMeasure: i.hingeMeasure ?? "",
+          dividerFrom: i.dividerFrom ?? "",
+          dividerMeasure: i.dividerMeasure ?? "",
+          sizeConfirmed: i.sizeConfirmed,
+          glassProcurement: i.glassProcurement,
+          sections: i.sections ?? [],
+          measurementFileId: i.measurementFileId,
+          designFileId: i.designFileId,
+          glassFileId: i.glassFileId,
         }))
       : [blankItem(catalog, 1)],
   );
@@ -108,9 +166,14 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
   const [estimating, setEstimating] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
+  const glassAsked = useRef(new Set<string>());
   const lockedItems = !!order && !["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"].includes(order.stage);
 
   const setD = (k: keyof typeof details, v: string) => setDetails((d) => ({ ...d, [k]: v }));
+  const typeOf = (name: string) => catalog.orderTypes.find((o) => o.name === name);
+  const glassOf = (name: string) => catalog.glassTypes.find((g) => g.name === name);
 
   // Walk-in and social-media orders are usually direct customers.
   useEffect(() => {
@@ -122,7 +185,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
       list.map((it) => {
         if (it.key !== key) return it;
         const next = { ...it, ...patch };
-        const ot = catalog.orderTypes.find((o) => o.name === next.orderType);
+        const ot = typeOf(next.orderType);
         // Handle types belong to the order type.
         if (patch.orderType && ot && !ot.handleTypes.some((h) => h.name === next.handleType)) next.handleType = ot.handleTypes.find((h) => h.isActive)?.name ?? "";
         // The handle colour follows the frame colour until it's chosen separately.
@@ -130,13 +193,44 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
         // The workbook's rules, applied as you type.
         if (["top", "bottom"].includes(next.handlePosition.toLowerCase())) next.divider = "No Divider";
         if (ot?.family === "sliding" && !SLIDING_DIVIDERS.includes(next.divider)) next.divider = "No Divider";
+        // The client's shutter notes.
+        if (patch.handlePosition) next.hingePosition = defaultHingePosition(next.handlePosition);
+        if (!measureEdges(next.hingePosition).includes(next.hingeFrom)) next.hingeFrom = "";
+        if (patch.orderType || patch.widthMm !== undefined || patch.heightMm !== undefined) next.sizeConfirmed = false;
+        if (patch.orderType && ot) next.glassProcurement = isFtc(ot.name);
+        // Sliding divisions come from the uploaded design, so the divider field is hidden: start it clear.
+        if (patch.orderType && ot?.family === "sliding") next.divider = "No Divider";
+        if (glassOf(next.glassType)?.glassGroup === "none") next.glassProcurement = false;
+        if (patch.designFileId !== undefined) next.sections = patch.designFileId ? (it.sections.length ? it.sections : [next.glassType]) : [];
         return next;
       }),
     );
   }
 
-  // Live estimate, a moment after typing stops.
-  const payload = useMemo(() => ({ vendorId, items: items.map(({ key: _k, ...i }) => i) }), [vendorId, items]);
+  /** After a size is entered: confirm sizes outside the limits, then offer to send glass taller than stock to procurement. */
+  function checkItem(key: number, from: "size" | "glass" = "size") {
+    const it = items.find((x) => x.key === key);
+    const ot = it && typeOf(it.orderType);
+    if (!it || !ot) return setAsk(null);
+    const w = Number(it.widthMm);
+    const h = Number(it.heightMm);
+    if (!(w > 0 && h > 0)) return setAsk(null);
+    const issues = sizeIssues(ot.family, w, h);
+    if (from === "size" && issues.length && !it.sizeConfirmed) return setAsk({ kind: "size", key, issues });
+    const asked = `${key}:${h}`;
+    if (h > STOCK_GLASS_MAX_MM && !it.glassProcurement && glassOf(it.glassType)?.glassGroup !== "none" && !glassAsked.current.has(asked)) {
+      glassAsked.current.add(asked);
+      return setAsk({ kind: "glass", key });
+    }
+    setAsk(null);
+  }
+
+  // Live estimate, a moment after typing stops. Only the fields that change the price.
+  const priced = useMemo(
+    () => ({ vendorId, items: items.map((i) => ({ orderType: i.orderType, frameType: i.frameType, glassType: i.glassType, handleType: i.handleType, widthMm: i.widthMm, heightMm: i.heightMm, quantity: i.quantity })) }),
+    [vendorId, items],
+  );
+  const pricedKey = JSON.stringify(priced);
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current && order) {
@@ -147,7 +241,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     const t = setTimeout(async () => {
       setEstimating(true);
       try {
-        setEstimate(await api<Estimate>("POST", "/v1/orders/estimate", payload));
+        setEstimate(await api<Estimate>("POST", "/v1/orders/estimate", priced));
       } catch {
         /* the form shows errors on save */
       } finally {
@@ -155,14 +249,20 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
       }
     }, 400);
     return () => clearTimeout(t);
-  }, [payload]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pricedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    // A size outside the limits must be confirmed first (the API refuses it otherwise).
+    for (const it of items) {
+      const ot = typeOf(it.orderType);
+      const issues = ot ? sizeIssues(ot.family, Number(it.widthMm), Number(it.heightMm)) : [];
+      if (issues.length && !it.sizeConfirmed) return setAsk({ kind: "size", key: it.key, issues });
+    }
     setBusy(true);
     setError(null);
     try {
-      const body = { vendorId, ...details, urgent, items: payload.items };
+      const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
       const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}`, body) : await api<OrderDetail>("POST", "/v1/orders", body);
       router.push(`/orders/${saved.id}`);
       router.refresh();
@@ -175,6 +275,10 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
   const shutters = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
   const sourceDetails = details.source ? SOURCE_DETAILS[details.source] : undefined;
   const itemError = (i: number) => (error?.field === `items.${i}` || error?.field?.startsWith(`items.${i}.`) ? error.message : null);
+  const fieldError = (name: string) => (error?.field === name ? error.message : undefined);
+  const vendor = vendors.find((v) => v.id === vendorId);
+  const askItem = ask && items.find((i) => i.key === ask.key);
+  const askIndex = ask ? items.findIndex((i) => i.key === ask.key) : -1;
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
@@ -184,7 +288,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
         <Card className="p-5 sm:p-6">
           <h2 className="font-semibold">Order details</h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            <Field label="Where did this order come from?" htmlFor="source" error={error?.field === "source" ? error.message : undefined}>
+            <Field label="Where did this order come from?" htmlFor="source" error={fieldError("source")}>
               <Select id="source" value={details.source} onChange={(e) => setDetails((d) => ({ ...d, source: e.target.value as OrderSource, sourceDetail: "" }))}>
                 <option value="">Choose…</option>
                 {ORDER_SOURCES.map((s) => (
@@ -208,7 +312,12 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
             ) : (
               <div className="hidden sm:block" />
             )}
-            <Field label="Vendor" htmlFor="vendorId" error={error?.field === "vendorId" ? error.message : undefined} hint={lockedItems ? "Can't change once production has started" : "Their prices are used for the estimate"}>
+            <Field
+              label="Vendor"
+              htmlFor="vendorId"
+              error={fieldError("vendorId")}
+              hint={lockedItems ? "Can't change once production has started" : vendor && !vendor.isWalkIn ? `Vendor ID ${vendor.code} · their prices are used for the estimate` : "Their prices are used for the estimate"}
+            >
               <Select id="vendorId" value={vendorId} onChange={(e) => setVendorId(e.target.value)} disabled={lockedItems}>
                 <option value="">Choose a vendor…</option>
                 {vendors.map((v) => (
@@ -218,7 +327,10 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
                 ))}
               </Select>
             </Field>
-            <Field label="Customer name" htmlFor="customerName" optional>
+            <Field label="Order ID" htmlFor="orderCode">
+              <Input id="orderCode" value={order?.code ?? ""} placeholder="Given when the order is saved" disabled />
+            </Field>
+            <Field label="Customer name" htmlFor="customerName" error={fieldError("customerName")}>
               <Input id="customerName" value={details.customerName} onChange={(e) => setD("customerName", e.target.value)} />
             </Field>
             <Field label="Project name" htmlFor="projectName" optional>
@@ -227,11 +339,17 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
             <Field label="Location" htmlFor="location" optional>
               <Input id="location" value={details.location} onChange={(e) => setD("location", e.target.value)} />
             </Field>
-            <Field label="Project manager" htmlFor="pmName" optional>
+            <Field label="Project manager" htmlFor="pmName" error={fieldError("pmName")}>
               <Input id="pmName" value={details.pmName} onChange={(e) => setD("pmName", e.target.value)} />
             </Field>
-            <Field label="Project manager's number" htmlFor="pmPhone" optional error={error?.field === "pmPhone" ? error.message : undefined}>
+            <Field label="Project manager's number" htmlFor="pmPhone" optional error={fieldError("pmPhone")}>
               <Input id="pmPhone" type="tel" inputMode="tel" value={details.pmPhone} onChange={(e) => setD("pmPhone", e.target.value)} />
+            </Field>
+            <Field label="Measurement taken by" htmlFor="measuredBy" optional>
+              <Input id="measuredBy" value={details.measuredBy} onChange={(e) => setD("measuredBy", e.target.value)} />
+            </Field>
+            <Field label="Site visit date" htmlFor="siteVisitDate" optional error={fieldError("siteVisitDate")}>
+              <Input id="siteVisitDate" type="date" value={details.siteVisitDate} onChange={(e) => setD("siteVisitDate", e.target.value)} />
             </Field>
             <Field label="Order date" htmlFor="orderDate">
               <Input id="orderDate" type="date" value={details.orderDate} onChange={(e) => setD("orderDate", e.target.value)} />
@@ -257,18 +375,34 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
         {lockedItems && <Alert tone="warn">Production has started, so items are locked. Move the order back before production to change them.</Alert>}
 
         {items.map((it, index) => {
-          const ot = catalog.orderTypes.find((o) => o.name === it.orderType);
+          const ot = typeOf(it.orderType);
           const sliding = ot?.family === "sliding";
           const handleLocksDivider = ["top", "bottom"].includes(it.handlePosition.toLowerCase());
           const dividers = catalog.dividers.filter((d) => (d.isActive || d.name === it.divider) && (!sliding || SLIDING_DIVIDERS.includes(d.name)));
           const opts = <T extends { name: string; isActive: boolean }>(list: T[], current: string) => list.filter((o) => o.isActive || o.name === current);
           const err = itemError(index);
+          const id = (k: string) => `${k}-${it.key}`;
+          const yesNo = (k: "toughened" | "hasLock" | "profileHinge", label: string) => (
+            <Field label={label} htmlFor={id(k)}>
+              <Select id={id(k)} value={it[k] ? "yes" : "no"} onChange={(e) => updateItem(it.key, { [k]: e.target.value === "yes" } as Partial<ItemDraft>)}>
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </Select>
+            </Field>
+          );
+          const hasGlass = glassOf(it.glassType)?.glassGroup !== "none";
+          const w = Number(it.widthMm);
+          const h = Number(it.heightMm);
+          const issues = ot && w > 0 && h > 0 ? sizeIssues(ot.family, w, h) : [];
+          const limits = ot ? SIZE_LIMITS[ot.family] : null;
+          const edges = measureEdges(it.hingePosition);
+          const hingeSide = it.handlePosition.toLowerCase();
           return (
             <Card key={it.key} className={cx("animate-rise p-4 sm:p-5", err && "border-bad")}>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold">
                   Item {index + 1}
-                  {ot && <span className="ml-2 font-normal text-ink-3">{sliding ? "Sliding" : "Profile shutter"}</span>}
+                  {ot && <span className="ml-2 font-normal text-ink-3">{sliding ? "Sliding shutter" : "Profile shutter"}</span>}
                 </p>
                 {!lockedItems && (
                   <div className="flex gap-1">
@@ -289,94 +423,212 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
                 </div>
               )}
               <fieldset disabled={lockedItems} className="grid gap-4 2xl:grid-cols-[1fr_auto]">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <Field label="Order type" htmlFor={`ot-${it.key}`}>
-                    <Select id={`ot-${it.key}`} value={it.orderType} onChange={(e) => updateItem(it.key, { orderType: e.target.value })}>
-                      {opts(catalog.orderTypes, it.orderType).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Frame type" htmlFor={`ft-${it.key}`}>
-                    <Select id={`ft-${it.key}`} value={it.frameType} onChange={(e) => updateItem(it.key, { frameType: e.target.value })}>
-                      {opts(catalog.frameTypes, it.frameType).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Frame colour" htmlFor={`fc-${it.key}`}>
-                    <Select id={`fc-${it.key}`} value={it.frameColour} onChange={(e) => updateItem(it.key, { frameColour: e.target.value })}>
-                      {opts(catalog.frameColours, it.frameColour).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Glass type" htmlFor={`gt-${it.key}`}>
-                    <Select id={`gt-${it.key}`} value={it.glassType} onChange={(e) => updateItem(it.key, { glassType: e.target.value })}>
-                      {opts(catalog.glassTypes, it.glassType).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Width (mm)" htmlFor={`w-${it.key}`}>
-                    <Input id={`w-${it.key}`} type="number" inputMode="numeric" min={50} value={it.widthMm} onChange={(e) => updateItem(it.key, { widthMm: e.target.value })} placeholder="e.g. 600" />
-                  </Field>
-                  <Field label="Height (mm)" htmlFor={`h-${it.key}`}>
-                    <Input id={`h-${it.key}`} type="number" inputMode="numeric" min={50} value={it.heightMm} onChange={(e) => updateItem(it.key, { heightMm: e.target.value })} placeholder="e.g. 2100" />
-                  </Field>
-                  <Field label="Handle" htmlFor={`hp-${it.key}`}>
-                    <Select id={`hp-${it.key}`} value={it.handlePosition} onChange={(e) => updateItem(it.key, { handlePosition: e.target.value })}>
-                      {opts(catalog.handlePositions, it.handlePosition).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Handle type" htmlFor={`ht-${it.key}`}>
-                    <Select id={`ht-${it.key}`} value={it.handleType} onChange={(e) => updateItem(it.key, { handleType: e.target.value })}>
-                      {opts(ot?.handleTypes ?? [], it.handleType).map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Handle colour" htmlFor={`hc-${it.key}`}>
-                    <Select id={`hc-${it.key}`} value={it.handleColour} onChange={(e) => updateItem(it.key, { handleColour: e.target.value })}>
-                      {opts(catalog.frameColours, it.handleColour)
-                        .filter((o) => o.name !== NO_PROFILE || o.name === it.handleColour)
-                        .map((o) => (
+                <div className="min-w-0 space-y-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <Field label="Order type" htmlFor={id("ot")}>
+                      <Select id={id("ot")} value={it.orderType} onChange={(e) => updateItem(it.key, { orderType: e.target.value })}>
+                        {opts(catalog.orderTypes, it.orderType).map((o) => (
                           <option key={o.id}>{o.name}</option>
                         ))}
-                    </Select>
-                  </Field>
-                  <Field label="Divider" htmlFor={`dv-${it.key}`} hint={handleLocksDivider ? "No divider with a top/bottom handle" : undefined}>
-                    <Select id={`dv-${it.key}`} value={it.divider} onChange={(e) => updateItem(it.key, { divider: e.target.value })} disabled={handleLocksDivider}>
-                      {dividers.map((o) => (
-                        <option key={o.id}>{o.name}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Hinge holes" htmlFor={`hh-${it.key}`}>
-                    <Select id={`hh-${it.key}`} value={it.hingeHoles} onChange={(e) => updateItem(it.key, { hingeHoles: e.target.value })}>
-                      {HINGE_HOLE_OPTIONS.map((n) => (
-                        <option key={n}>{n}</option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="No. of shutters" htmlFor={`q-${it.key}`}>
-                    <Input id={`q-${it.key}`} type="number" inputMode="numeric" min={1} value={it.quantity} onChange={(e) => updateItem(it.key, { quantity: e.target.value })} />
-                  </Field>
-                  {estimate?.itemAmounts[index] !== undefined && (
-                    <div className="flex flex-col justify-end pb-2 text-right">
-                      <p className="text-[12px] text-ink-3">{number(estimate.itemSqft[index] ?? 0, 1)} sq ft</p>
-                      <p className="font-semibold tabular-nums">{money(estimate.itemAmounts[index])}</p>
+                      </Select>
+                    </Field>
+                    <Field label={sliding ? "Frame type" : "Profile type"} htmlFor={id("ft")}>
+                      <Select id={id("ft")} value={it.frameType} onChange={(e) => updateItem(it.key, { frameType: e.target.value })}>
+                        {opts(catalog.frameTypes, it.frameType).map((o) => (
+                          <option key={o.id}>{o.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label={sliding ? "Frame colour" : "Profile colour"} htmlFor={id("fc")}>
+                      <Select id={id("fc")} value={it.frameColour} onChange={(e) => updateItem(it.key, { frameColour: e.target.value })}>
+                        {opts(catalog.frameColours, it.frameColour).map((o) => (
+                          <option key={o.id}>{o.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label={sliding ? "Glass / insert" : "Glass type"} htmlFor={id("gt")}>
+                      <Select id={id("gt")} value={it.glassType} onChange={(e) => updateItem(it.key, { glassType: e.target.value })}>
+                        {opts(catalog.glassTypes, it.glassType).map((o) => (
+                          <option key={o.id}>{o.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Height (mm)" htmlFor={id("h")}>
+                      <Input id={id("h")} type="number" inputMode="numeric" min={50} value={it.heightMm} onChange={(e) => updateItem(it.key, { heightMm: e.target.value })} onBlur={() => checkItem(it.key)} placeholder="e.g. 2100" />
+                    </Field>
+                    <Field label="Width (mm)" htmlFor={id("w")}>
+                      <Input id={id("w")} type="number" inputMode="numeric" min={50} value={it.widthMm} onChange={(e) => updateItem(it.key, { widthMm: e.target.value })} onBlur={() => checkItem(it.key)} placeholder={sliding ? "600 to 1200" : "Up to 600"} />
+                    </Field>
+                    <Field label="Handle" htmlFor={id("hp")}>
+                      <Select id={id("hp")} value={it.handlePosition} onChange={(e) => updateItem(it.key, { handlePosition: e.target.value })}>
+                        {opts(catalog.handlePositions, it.handlePosition).map((o) => (
+                          <option key={o.id}>{o.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Handle type" htmlFor={id("ht")}>
+                      <Select id={id("ht")} value={it.handleType} onChange={(e) => updateItem(it.key, { handleType: e.target.value })}>
+                        {opts(ot?.handleTypes ?? [], it.handleType).map((o) => (
+                          <option key={o.id}>{o.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Handle colour" htmlFor={id("hc")}>
+                      <Select id={id("hc")} value={it.handleColour} onChange={(e) => updateItem(it.key, { handleColour: e.target.value })}>
+                        {opts(catalog.frameColours, it.handleColour)
+                          .filter((o) => o.name !== NO_PROFILE || o.name === it.handleColour)
+                          .map((o) => (
+                            <option key={o.id}>{o.name}</option>
+                          ))}
+                      </Select>
+                    </Field>
+                    {sliding ? (
+                      yesNo("hasLock", "Lock")
+                    ) : (
+                      <>
+                        <Field label="Divider" htmlFor={id("dv")} hint={handleLocksDivider ? "No divider with a top/bottom handle" : undefined}>
+                          <Select id={id("dv")} value={it.divider} onChange={(e) => updateItem(it.key, { divider: e.target.value })} disabled={handleLocksDivider}>
+                            {dividers.map((o) => (
+                              <option key={o.id}>{o.name}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Hinge holes" htmlFor={id("hh")}>
+                          <Select id={id("hh")} value={it.hingeHoles} onChange={(e) => updateItem(it.key, { hingeHoles: e.target.value })}>
+                            {HINGE_HOLE_OPTIONS.map((n) => (
+                              <option key={n}>{n}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Hinge position" htmlFor={id("hgp")}>
+                          <Select id={id("hgp")} value={it.hingePosition} onChange={(e) => updateItem(it.key, { hingePosition: e.target.value })}>
+                            {HINGE_POSITIONS.filter((p) => p.toLowerCase() !== hingeSide || p === it.hingePosition).map((p) => (
+                              <option key={p}>{p}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        {profileHingeEligible(it.frameType) && yesNo("profileHinge", "Profile hinge required")}
+                      </>
+                    )}
+                    {hasGlass && yesNo("toughened", "Toughened")}
+                    <Field label={sliding ? "No. of sliders" : "No. of shutters"} htmlFor={id("q")}>
+                      <Input id={id("q")} type="number" inputMode="numeric" min={1} value={it.quantity} onChange={(e) => updateItem(it.key, { quantity: e.target.value })} />
+                    </Field>
+                    {estimate?.itemAmounts[index] !== undefined && (
+                      <div className="flex flex-col justify-end pb-2 text-right">
+                        <p className="text-[12px] text-ink-3">{number(estimate.itemSqft[index] ?? 0, 1)} sq ft</p>
+                        <p className="font-semibold tabular-nums">{money(estimate.itemAmounts[index])}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {issues.length > 0 && it.sizeConfirmed && (
+                    <p className="flex gap-1.5 text-[13px] text-warn">
+                      <AlertTriangle size={15} className="mt-0.5 shrink-0" /> Outside the usual size ({issues.join(", ")}), confirmed.
+                    </p>
+                  )}
+
+                  {/* Asked only when it applies: more than 2 hinges, or a divider. */}
+                  {!sliding && (Number(it.hingeHoles) > 2 || it.divider !== "No Divider") && (
+                    <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-2/60 p-3 sm:grid-cols-4">
+                      {Number(it.hingeHoles) > 2 && (
+                        <>
+                          <Field label="Hinges measured from" htmlFor={id("hf")}>
+                            <Select id={id("hf")} value={it.hingeFrom} onChange={(e) => updateItem(it.key, { hingeFrom: e.target.value })}>
+                              <option value="">Choose…</option>
+                              {edges.map((e) => (
+                                <option key={e}>{e}</option>
+                              ))}
+                            </Select>
+                          </Field>
+                          <Field label="Hinge measurement (mm)" htmlFor={id("hm")}>
+                            <Input id={id("hm")} value={it.hingeMeasure} onChange={(e) => updateItem(it.key, { hingeMeasure: e.target.value })} placeholder="e.g. 100, 700, 1400" />
+                          </Field>
+                        </>
+                      )}
+                      {it.divider !== "No Divider" && (
+                        <>
+                          <Field label="Divider measured from" htmlFor={id("df")}>
+                            <Select id={id("df")} value={it.dividerFrom} onChange={(e) => updateItem(it.key, { dividerFrom: e.target.value })}>
+                              <option value="">Choose…</option>
+                              <option>Top</option>
+                              <option>Bottom</option>
+                            </Select>
+                          </Field>
+                          <Field label="Divider measurement (mm)" htmlFor={id("dm")}>
+                            <Input id={id("dm")} value={it.dividerMeasure} onChange={(e) => updateItem(it.key, { dividerMeasure: e.target.value })} placeholder="e.g. 450" />
+                          </Field>
+                        </>
+                      )}
                     </div>
+                  )}
+
+                  {(sliding || isDesignGlass(it.glassType)) && (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {sliding && <PictureField id={id("mi")} label="Measurement picture" fileId={it.measurementFileId} disabled={lockedItems} onChange={(f) => updateItem(it.key, { measurementFileId: f })} />}
+                      {sliding && <PictureField id={id("di")} label="Design" fileId={it.designFileId} disabled={lockedItems} onChange={(f) => updateItem(it.key, { designFileId: f })} />}
+                      {isDesignGlass(it.glassType) && <PictureField id={id("gi")} label="Glass design picture" fileId={it.glassFileId} disabled={lockedItems} onChange={(f) => updateItem(it.key, { glassFileId: f })} />}
+                    </div>
+                  )}
+
+                  {/* Sliding: the divisions come from the design; each numbered section gets its insert material. */}
+                  {sliding && it.designFileId && (
+                    <div className="rounded-xl bg-surface-2/60 p-3">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <Field label="Sections in the design" htmlFor={id("sc")}>
+                          <Select
+                            id={id("sc")}
+                            value={String(it.sections.length || 1)}
+                            onChange={(e) => {
+                              const n = Number(e.target.value);
+                              updateItem(it.key, { sections: Array.from({ length: n }, (_, i) => it.sections[i] ?? it.glassType) });
+                            }}
+                          >
+                            {Array.from({ length: MAX_SECTIONS }, (_, i) => (
+                              <option key={i + 1}>{i + 1}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <p className="pb-2.5 text-[13px] text-ink-3">Number the sections on the design left to right, top to bottom.</p>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {it.sections.map((s, n) => (
+                          <Field key={n} label={`Section ${n + 1} insert`} htmlFor={id(`s${n}`)}>
+                            <Select id={id(`s${n}`)} value={s} onChange={(e) => updateItem(it.key, { sections: it.sections.map((x, k) => (k === n ? e.target.value : x)) })}>
+                              {opts(catalog.glassTypes, s).map((o) => (
+                                <option key={o.id}>{o.name}</option>
+                              ))}
+                            </Select>
+                          </Field>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {hasGlass && (
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input type="checkbox" checked={it.glassProcurement} onChange={(e) => updateItem(it.key, { glassProcurement: e.target.checked })} className="mt-0.5 size-4.5 shrink-0 accent-brand" />
+                      <span className="text-sm">
+                        <span className="font-medium">Glass to be procured</span>
+                        <span className="block text-[13px] text-ink-3">
+                          {sliding && isFtc(it.orderType) ? "Most FTC glass is bought in. " : ""}Procurement is told when the order is saved.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                  {limits && !it.widthMm && !it.heightMm && (
+                    <p className="text-[12.5px] text-ink-3">
+                      Usual size: {limits.minW ? `${limits.minW} to ` : "up to "}
+                      {limits.maxW} mm wide, up to {limits.maxH} mm high.
+                    </p>
                   )}
                 </div>
                 <div className="flex items-center justify-center rounded-xl bg-surface-2/60 p-2 2xl:w-56">
-                  {Number(it.widthMm) > 0 && Number(it.heightMm) > 0 && ot ? (
+                  {w > 0 && h > 0 && ot ? (
                     // White paper fills the panel; the drawing grows to fit it (the grid row sets the height on wide screens).
                     <div className="relative h-80 w-full self-stretch rounded-lg bg-white 2xl:h-auto">
                       <div className="absolute inset-2">
-                        <ShutterSketch item={{ family: ot.family, widthMm: Number(it.widthMm), heightMm: Number(it.heightMm), handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1 }} fill />
+                        <ShutterSketch item={{ family: ot.family, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: it.hingePosition }} fill />
                       </div>
                     </div>
                   ) : (
@@ -384,15 +636,29 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
                   )}
                 </div>
               </fieldset>
-              {Number(it.widthMm) > 0 && Number(it.heightMm) > 0 && ot && (
-                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: Number(it.widthMm), heightMm: Number(it.heightMm), handlePosition: it.handlePosition, handleType: it.handleType, handleColour: it.handleColour, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1 }} />
+              {w > 0 && h > 0 && ot && (
+                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, handleColour: it.handleColour, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition }} />
               )}
             </Card>
           );
         })}
 
         {!lockedItems && (
-          <Button type="button" variant="secondary" className="w-full border-dashed" onClick={() => setItems((l) => [...l, blankItem(catalog, newKey(), l.length ? { ...l[l.length - 1], key: undefined, widthMm: "", heightMm: "", quantity: "1" } : {})])}>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full border-dashed"
+            onClick={() =>
+              setItems((l) => [
+                ...l,
+                blankItem(
+                  catalog,
+                  newKey(),
+                  l.length ? { ...l[l.length - 1], key: undefined, widthMm: "", heightMm: "", quantity: "1", sizeConfirmed: false, sections: [], measurementFileId: null, designFileId: null, glassFileId: null, hingeMeasure: "", dividerMeasure: "" } : {},
+                ),
+              ])
+            }
+          >
             <Plus size={17} /> Add item
           </Button>
         )}
@@ -450,9 +716,65 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
           <Button type="submit" className="mt-5 w-full" size="lg" loading={busy} disabled={!vendorId || !details.source}>
             {order ? "Save changes" : "Create order"}
           </Button>
-          <p className="mt-2 text-center text-[12px] text-ink-3">1 sq ft is added per group of matching items, as in the workbook.</p>
+          <p className="mt-2 text-center text-[12px] text-ink-3">1 sq ft is added per group of matching items, as in the workbook. Sliding sections are priced at the main glass / insert.</p>
         </Card>
       </aside>
+
+      <Dialog
+        open={ask?.kind === "size"}
+        // The dialog's close event comes after the next question may already be open: only clear its own.
+        onClose={() => setAsk((a) => (a?.kind === "size" ? null : a))}
+        title={`Item ${askIndex + 1}: outside the usual size`}
+        description={ask?.kind === "size" && askItem ? `${askItem.widthMm} × ${askItem.heightMm} mm is ${ask.issues.join(" and ")}. Is the size right?` : undefined}
+      >
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setAsk(null);
+              document.getElementById(`w-${ask?.key}`)?.focus();
+            }}
+          >
+            Change the size
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              if (!ask) return;
+              const key = ask.key;
+              updateItem(key, { sizeConfirmed: true });
+              setAsk(null);
+              // Then the glass question, if the glass is taller than stock.
+              setTimeout(() => checkItem(key, "glass"), 0);
+            }}
+          >
+            Yes, the size is right
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={ask?.kind === "glass"}
+        onClose={() => setAsk((a) => (a?.kind === "glass" ? null : a))}
+        title="Glass taller than 8 ft"
+        description={`Stock glass is only 8 × 4 ft or 8 × 6 ft, so ${askItem?.heightMm ?? ""} mm glass has to be bought in.`}
+      >
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => setAsk(null)}>
+            Not now
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              if (ask) updateItem(ask.key, { glassProcurement: true });
+              setAsk(null);
+            }}
+          >
+            <PackageSearch size={16} /> Push to procurement
+          </Button>
+        </div>
+      </Dialog>
     </form>
   );
 }

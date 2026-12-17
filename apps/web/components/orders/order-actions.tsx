@@ -199,3 +199,29 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     </>
   );
 }
+
+/** Procurement marks the glass this order needs as bought. */
+export function GlassProcuredButton({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function done() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("POST", `/v1/orders/${orderId}/glass-procured`, {});
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof ApiFailure ? e.message : "Couldn't do that");
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="shrink-0">
+      <Button type="button" size="sm" variant="secondary" loading={busy} onClick={done}>
+        <Check size={14} /> Glass procured
+      </Button>
+      {error && <p className="mt-1 text-[12px] text-bad">{error}</p>}
+    </div>
+  );
+}

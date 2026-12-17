@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { and, eq, gte, ne, sql } from "drizzle-orm";
 import { getDb, inventoryItems, inventoryVariants, orders, payments, vendorFollowups, vendors } from "@vawe/db";
-import { canView, PRODUCTION_STAGES, PRE_PRODUCTION_STAGES, type OrderStage } from "@vawe/shared";
+import { canView, PRODUCTION_STAGES, PRE_PRODUCTION_STAGES, type GlassToProcure, type OrderStage } from "@vawe/shared";
 import { addDays, daysBetween, eachDay, isDay, monthBounds, shiftMonth, todayIST } from "../lib/dates";
 import { daysOverdue, loadLedger, outstandingOf, vendorStats } from "../lib/ledger";
+import { glassToProcure } from "./orders";
 import type { AppEnv } from "../types";
 
 // Everything the Overview draws, only for the modules this person can see. Shaped for pictures:
@@ -21,6 +22,8 @@ export interface OverviewData {
     delayed: { id: string; code: string; vendorName: string; stage: OrderStage; expected: string; daysLate: number }[];
     /** On hold for procurement, longest held first. */
     held: { id: string; code: string; vendorName: string; stage: OrderStage; reason: string | null; daysHeld: number }[];
+    /** Glass to be bought in (FTC, or taller than stock glass), oldest first. */
+    glass: GlassToProcure[];
     phases: { pre: number; production: number; dispatched: number };
     stages: { stage: OrderStage; count: number }[];
     /** Orders created per day, last 12 weeks (84 days, oldest first). */
@@ -135,6 +138,7 @@ overviewRoutes.get("/overview", async (c) => {
         .filter((r) => r.onHold)
         .map((r) => ({ id: r.id, code: r.code, vendorName: r.vendorName, stage: r.stage, reason: r.holdReason, daysHeld: r.heldAt ? Math.floor((now - r.heldAt.getTime()) / 86_400_000) : 0 }))
         .sort((a, b) => b.daysHeld - a.daysHeld),
+      glass: await glassToProcure(db),
       phases: {
         pre: rows.filter((r) => PRE_PRODUCTION_STAGES.includes(r.stage)).length,
         production: rows.filter((r) => PRODUCTION_STAGES.includes(r.stage)).length,

@@ -5,6 +5,7 @@ import {
   GLASS_GROUPS,
   INVENTORY_CATEGORIES,
   INVENTORY_UNITS,
+  MAX_SECTIONS,
   ORDER_FAMILIES,
   ORDER_SOURCES,
   ORDER_STAGES,
@@ -34,6 +35,7 @@ const phone = z
   .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"));
 const optionalPhone = z.union([phone, z.literal("").transform(() => null), z.null()]).optional();
 const optionalEmail = z.union([z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")), z.literal("").transform(() => null), z.null()]).optional();
+const optionalUuid = z.union([z.uuid(), z.literal("").transform(() => null), z.null()]).optional();
 const money = (label: string) => z.coerce.number({ message: `Enter ${label}` }).finite().min(0, `${label} can't be negative`).max(1e10);
 const positiveMoney = (label: string) => z.coerce.number({ message: `Enter ${label}` }).finite().positive(`Enter ${label}`).max(1e10);
 
@@ -142,19 +144,41 @@ export const orderItemSchema = z.object({
   handleType: required("the handle type", 80),
   handleColour: required("the handle colour", 80),
   divider: required("the divider", 80),
-  hingeHoles: z.coerce.number().int().min(2, "2 to 5 hinge holes").max(5, "2 to 5 hinge holes"),
+  hingeHoles: z.coerce.number().int().min(2, "2 to 6 hinge holes").max(6, "2 to 6 hinge holes"),
   quantity: z.coerce.number({ message: "Enter the number of shutters" }).int().min(1, "At least 1 shutter").max(500),
+  toughened: z.boolean().default(false),
+  /** Sliding only. */
+  hasLock: z.boolean().default(false),
+  /** Profile shutters: hinge side, whether Vawe fits profile hinges, and where extra hinges and dividers go. */
+  hingePosition: text(20),
+  profileHinge: z.boolean().nullable().optional(),
+  hingeFrom: text(10),
+  hingeMeasure: text(120),
+  dividerFrom: text(10),
+  dividerMeasure: text(120),
+  /** Set when someone confirmed a size outside the usual limits. */
+  sizeConfirmed: z.boolean().default(false),
+  /** The glass has to be bought in (FTC, or taller than stock glass). */
+  glassProcurement: z.boolean().default(false),
+  /** Sliding with a design: the insert material of each numbered section. */
+  sections: z.array(required("the insert material", 80)).min(1).max(MAX_SECTIONS).nullable().optional(),
+  measurementFileId: optionalUuid,
+  designFileId: optionalUuid,
+  glassFileId: optionalUuid,
 });
 export type OrderItemInput = z.input<typeof orderItemSchema>;
+export type OrderItemData = z.output<typeof orderItemSchema>;
 
 export const orderSchema = z.object({
   vendorId: z.uuid("Choose a vendor"),
-  customerName: text(160),
+  customerName: required("the customer name"),
   customerPhone: optionalPhone,
   projectName: text(160),
   location: text(200),
-  pmName: text(120),
+  pmName: required("the project manager's name", 120),
   pmPhone: optionalPhone,
+  measuredBy: text(120),
+  siteVisitDate: optionalDay,
   source: z.enum(ORDER_SOURCES, { message: "Choose where the order came from" }),
   sourceDetail: text(60),
   orderDate: isoDay,

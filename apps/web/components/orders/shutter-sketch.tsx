@@ -20,6 +20,8 @@ export interface SketchItem {
   divider: string;
   hingeHoles: number;
   quantity: number;
+  /** Left, Right, Top or Bottom. Missing on older items: then across from the handle, as the workbook draws it. */
+  hingePosition?: string | null;
 }
 
 export type Line = { x1: number; y1: number; x2: number; y2: number };
@@ -110,7 +112,7 @@ export function dwgLayout(item: SketchItem): DwgLayout {
 
   // Profile shutter: DrawRectangle, DrawSecondRectangle, DrawCircles, DrawLines.
   const pos = item.handlePosition.toLowerCase();
-  const n = Math.max(2, Math.min(Math.round(item.hingeHoles) || 2, 5));
+  const n = Math.max(2, Math.min(Math.round(item.hingeHoles) || 2, 6));
   const { w, h } = boxSize(item, 300);
 
   let handle: Rect | null = null;
@@ -125,7 +127,19 @@ export function dwgLayout(item: SketchItem): DwgLayout {
   // Circles 10 across: the first 30 in from the start, the last 40 (30 plus its size) in from the
   // end, the middle ones (len - 60) / (n - 1) apart counted from the first.
   const along = (len: number, i: number) => (i === 0 ? 30 : i === n - 1 ? len - 40 : 30 + i * Math.round((len - 60) / (n - 1)));
-  const hingeEdge: Edge | null = pos === "right" || pos === "only bottom right" ? "left" : pos === "left" || pos === "only bottom left" ? "right" : pos === "top" ? "bottom" : pos === "bottom" ? "top" : null;
+  const chosen = item.hingePosition?.toLowerCase();
+  const hingeEdge: Edge | null =
+    chosen === "left" || chosen === "right" || chosen === "top" || chosen === "bottom"
+      ? chosen
+      : pos === "right" || pos === "only bottom right"
+        ? "left"
+        : pos === "left" || pos === "only bottom left"
+          ? "right"
+          : pos === "top"
+            ? "bottom"
+            : pos === "bottom"
+              ? "top"
+              : null;
   const holes: { cx: number; cy: number }[] = [];
   for (let i = 0; i < n; i++) {
     if (hingeEdge === "left") holes.push({ cx: 0, cy: along(h, i) + 5 });

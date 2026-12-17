@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { SOURCE_LABELS, sourceDetailLabel, type OrderDetail, type OrderShare } from "@vawe/shared";
+import { itemExtras, SOURCE_LABELS, sourceDetailLabel, type OrderDetail, type OrderShare } from "@vawe/shared";
 import { env } from "../env";
 
 // An order's share token is "<order id>.<signature>": anyone holding it can see what was entered on
@@ -30,6 +30,8 @@ export function toShare(o: OrderDetail): OrderShare {
     location: o.location,
     pmName: o.pmName,
     pmPhone: o.pmPhone,
+    measuredBy: o.measuredBy,
+    siteVisitDate: o.siteVisitDate,
     source: o.source,
     sourceDetail: o.sourceDetail,
     orderDate: o.orderDate,
@@ -51,9 +53,19 @@ export function toShare(o: OrderDetail): OrderShare {
       divider: i.divider,
       hingeHoles: i.hingeHoles,
       quantity: i.quantity,
+      toughened: i.toughened,
+      hasLock: i.hasLock,
+      hingePosition: i.hingePosition,
+      profileHinge: i.profileHinge,
+      hingeFrom: i.hingeFrom,
+      hingeMeasure: i.hingeMeasure,
+      dividerFrom: i.dividerFrom,
+      dividerMeasure: i.dividerMeasure,
+      sections: i.sections,
     })),
   };
 }
+
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const phone = (p: string) => (p.length === 10 ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
@@ -69,6 +81,7 @@ export function shareMessage(s: OrderShare, url: string): string {
     s.projectName && `Project: ${s.projectName}`,
     s.location && `Location: ${s.location}`,
     person(s.pmName, s.pmPhone) && `Project manager: ${person(s.pmName, s.pmPhone)}`,
+    (s.measuredBy || s.siteVisitDate) && `Measured: ${[s.measuredBy, s.siteVisitDate && `site visit ${day(s.siteVisitDate)}`].filter(Boolean).join(" · ")}`,
     `Came from: ${source}`,
     `Ordered ${day(s.orderDate)}${s.expectedDelivery ? ` · Delivery ${day(s.expectedDelivery)}` : ""}`,
   ].filter(Boolean);
@@ -79,7 +92,7 @@ export function shareMessage(s: OrderShare, url: string): string {
       `Profile: ${i.frameType} ${i.frameColour}`,
       `Glass: ${i.glassType}`,
       `Handle: ${i.handleType} ${i.handleColour} (${i.handlePosition})`,
-      `Divider: ${i.divider}${i.family === "profile_shutter" ? ` · Hinges: ${i.hingeHoles}` : ""}`,
+      ...itemExtras(i).map((e) => `${e.label}: ${e.value}`),
     ].join("\n"),
   );
   return [head.join("\n"), ...items, s.notes && `Notes: ${s.notes}`, `Drawings and live view:\n${url}`].filter(Boolean).join("\n\n");

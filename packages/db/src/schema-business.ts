@@ -161,6 +161,9 @@ export const orders = pgTable(
     location: text("location"),
     pmName: text("pm_name"),
     pmPhone: text("pm_phone"),
+    // Who measured on site, and when the site visit was.
+    measuredBy: text("measured_by"),
+    siteVisitDate: day("site_visit_date"),
     source: orderSource("source").notNull(),
     sourceDetail: text("source_detail"),
     orderDate: day("order_date").notNull(),
@@ -173,6 +176,9 @@ export const orders = pgTable(
     heldAt: timestamp("held_at", { withTimezone: true }),
     // Marked by staff, on the order form or the order page.
     urgent: boolean("urgent").notNull().default(false),
+    // Glass to be bought in (items with glass_procurement): when Procurement marked it bought.
+    glassProcuredAt: timestamp("glass_procured_at", { withTimezone: true }),
+    glassProcuredBy: userRef("glass_procured_by"),
     // The estimate (ex-GST subtotal, discount, GST, total) and how it was worked out.
     subtotal: money("subtotal").notNull().default(0),
     discountPercent: numeric("discount_percent", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
@@ -224,8 +230,39 @@ export const orderItems = pgTable(
     quantity: integer("quantity").notNull(),
     sqft: qty("sqft").notNull().default(0),
     amount: money("amount").notNull().default(0),
+    toughened: boolean("toughened").notNull().default(false),
+    hasLock: boolean("has_lock").notNull().default(false),
+    // Profile shutters. Hinge position is null on items made before it was asked.
+    hingePosition: text("hinge_position"),
+    profileHinge: boolean("profile_hinge"),
+    hingeFrom: text("hinge_from"),
+    hingeMeasure: text("hinge_measure"),
+    dividerFrom: text("divider_from"),
+    dividerMeasure: text("divider_measure"),
+    sizeConfirmed: boolean("size_confirmed").notNull().default(false),
+    glassProcurement: boolean("glass_procurement").notNull().default(false),
+    // Sliding with a design: insert material per numbered section.
+    sections: jsonb("sections").$type<string[]>(),
+    measurementFileId: uuid("measurement_file_id").references(() => orderFiles.id, { onDelete: "set null" }),
+    designFileId: uuid("design_file_id").references(() => orderFiles.id, { onDelete: "set null" }),
+    glassFileId: uuid("glass_file_id").references(() => orderFiles.id, { onDelete: "set null" }),
   },
   (t) => [index("order_items_order_idx").on(t.orderId)],
+);
+
+// Pictures uploaded with an order (measurement, design, glass reference): JPEG, base64, compressed in
+// the browser. Uploaded before the order is saved, so order_id is empty until it is.
+export const orderFiles = pgTable(
+  "order_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    jpeg: text("jpeg").notNull(),
+    bytes: integer("bytes").notNull(),
+    uploadedBy: userRef("uploaded_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_files_order_idx").on(t.orderId)],
 );
 
 // The order's history: every stage move, hold, release, edit and cancellation, with who and when.

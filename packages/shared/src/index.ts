@@ -3,6 +3,7 @@ export * from "./domain";
 export * from "./business-schemas";
 export * from "./business-types";
 export * from "./gstin";
+export * from "./item-text";
 export * from "./pricing";
 export * from "./passwords";
 export * from "./schemas";
