@@ -49,7 +49,8 @@ The full comparison is in [SHUTTER-ORDER-NOTES.md](SHUTTER-ORDER-NOTES.md).
 
 | Question | Default used |
 | --- | --- |
-| Maximum height (written "2950/3000") | 2950 mm for sliding and profile shutters, the lower reading, so nothing taller goes through unconfirmed |
+| Maximum height (written "2950/3000", and again "2950X3000" on 17 Dec) | 2950 mm for sliding and profile shutters, the lower reading, so nothing taller goes through unconfirmed. Still to be confirmed with the client |
+| Profile shutter maximum width | 600 mm (**confirmed by the client, 17 Dec**) |
 | Units | Sizes in mm; only stock glass in feet (8 ft = 2438 mm) |
 | Outside the usual size | Sliding 600 to 1200 mm wide, profile up to 600 mm wide, both up to 2950 mm high. Outside these a dialog asks to confirm. Once confirmed the order goes ahead and the item shows "over size (confirmed)" |
 | "FTC" | The workbook's "FTC Sliding" order type. Its glass starts as "to be procured" (can be unticked) |

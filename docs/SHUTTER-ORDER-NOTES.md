@@ -75,7 +75,7 @@ Everything marked Partly or Missing is now built. Where the note leaves a choice
 
 ## Still to confirm with the client
 
-1. Maximum height: 2950 or 3000 mm, for sliding and for profile shutters? (2950 used.)
+1. Maximum height: 2950 or 3000 mm, for sliding and for profile shutters? (2950 used.) On 17 Dec the client confirmed profile shutters are at most 600 mm wide, but wrote the height again as "2950X3000". Still to ask: does it mean 2950 mm usable from a 3000 mm profile bar, a hard stop at 3000 mm, or something else?
 2. Are all sizes in mm, and only the stock glass in feet? (Assumed yes.)
 3. FTC = the "FTC Sliding" order type? Air/Fin = air and pin hinges?
 4. What "multiple opening to be chosen" means, if it is more than the per-section insert material.
