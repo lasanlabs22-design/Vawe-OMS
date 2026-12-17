@@ -42,6 +42,9 @@ const GLASS_TYPES: [string, GlassGroup][] = [
   ["Laminate Insertion", "laminate_insertion"],
   ["Cane Glass", "cane"],
   ["Laminate Glass", "laminate_glass"],
+  // Decorative glass from the client's shutter notes (Dec 2026); migration 0012 adds them to existing databases.
+  ["Etched Design", "fluted"],
+  ["Pattern Glass", "fluted"],
   ["No Glass", "none"],
 ];
 const HANDLE_POSITIONS = ["Right", "Left", "Top", "Bottom", "Only Bottom Right", "Only Bottom Left"];

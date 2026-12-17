@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { canView, type Company, type OrderDetail } from "@vawe/shared";
+import { canView, itemExtras, type Company, type OrderDetail } from "@vawe/shared";
 import { LogoMark, Wordmark } from "@/components/brand";
 import { NoAccess, LoadError } from "@/components/no-access";
 import { PrintBar } from "@/components/orders/print-bar";
@@ -69,6 +69,14 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
               <Th>Order type</Th>
               <Td>{orderTypes}</Td>
             </tr>
+            {(o.measuredBy || o.siteVisitDate) && (
+              <tr>
+                <Th>Measured by</Th>
+                <Td>{o.measuredBy ?? "—"}</Td>
+                <Th>Site visit</Th>
+                <Td>{o.siteVisitDate ? dayLong(o.siteVisitDate) : "—"}</Td>
+              </tr>
+            )}
           </tbody>
         </table>
 
@@ -142,22 +150,27 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
                 </p>
                 <p>
                   <b>Glass:</b> {it.glassType}
+                  {it.glassProcurement && " (to be procured)"}
                 </p>
                 <p>
                   <b>Handle type:</b> {it.handleType} {it.handleColour} ({it.handlePosition})
                 </p>
+                {itemExtras(it).map((e) => (
+                  <p key={e.label}>
+                    <b>{e.label}:</b> {e.value}
+                  </p>
+                ))}
                 <p>
-                  <b>Divider:</b> {it.divider}
-                  {it.family === "profile_shutter" && (
-                    <>
-                      {" "}
-                      · <b>Hinges:</b> {it.hingeHoles}
-                    </>
-                  )}
+                  <b>Qty:</b> {it.quantity} · {it.widthMm} × {it.heightMm} mm{it.sizeConfirmed && " (over size, confirmed)"}
                 </p>
-                <p>
-                  <b>Qty:</b> {it.quantity} · {it.widthMm} × {it.heightMm} mm
-                </p>
+                {(it.designFileId || it.glassFileId) && (
+                  <div className="flex gap-2 pt-1">
+                    {[it.designFileId, it.glassFileId].filter(Boolean).map((id) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- same-origin upload, printed as uploaded
+                      <img key={id} src={`/api/v1/order-files/${id}`} alt="Design" className="h-20 w-auto max-w-[48%] border border-black object-contain" />
+                    ))}
+                  </div>
+                )}
               </figcaption>
             </figure>
           ))}

@@ -180,10 +180,51 @@ export interface OrderItemView {
   quantity: number;
   sqft: number;
   amount: number;
+  toughened: boolean;
+  hasLock: boolean;
+  /** Null on items made before hinge position was asked: the drawing then puts hinges across from the handle. */
+  hingePosition: string | null;
+  profileHinge: boolean | null;
+  hingeFrom: string | null;
+  hingeMeasure: string | null;
+  dividerFrom: string | null;
+  dividerMeasure: string | null;
+  sizeConfirmed: boolean;
+  glassProcurement: boolean;
+  sections: string[] | null;
+  /** Uploaded pictures, served at /v1/order-files/<id>. */
+  measurementFileId: string | null;
+  designFileId: string | null;
+  glassFileId: string | null;
 }
 
 /** An item as the public share page shows it: the drawing's fields, no prices. */
-export type OrderShareItem = Pick<OrderItemView, "position" | "orderType" | "family" | "frameType" | "frameColour" | "glassType" | "widthMm" | "heightMm" | "handlePosition" | "handleType" | "handleColour" | "divider" | "hingeHoles" | "quantity">;
+export type OrderShareItem = Pick<
+  OrderItemView,
+  | "position"
+  | "orderType"
+  | "family"
+  | "frameType"
+  | "frameColour"
+  | "glassType"
+  | "widthMm"
+  | "heightMm"
+  | "handlePosition"
+  | "handleType"
+  | "handleColour"
+  | "divider"
+  | "hingeHoles"
+  | "quantity"
+  | "toughened"
+  | "hasLock"
+  | "hingePosition"
+  | "profileHinge"
+  | "hingeFrom"
+  | "hingeMeasure"
+  | "dividerFrom"
+  | "dividerMeasure"
+  | "sections"
+>;
 
 /** What a share link (/s/<token>) shows: the details entered on the order and its items. No money, stage or history. */
 export interface OrderShare {
@@ -195,6 +236,8 @@ export interface OrderShare {
   location: string | null;
   pmName: string | null;
   pmPhone: string | null;
+  measuredBy: string | null;
+  siteVisitDate: string | null;
   source: OrderSource;
   sourceDetail: string | null;
   orderDate: string;
@@ -202,6 +245,16 @@ export interface OrderShare {
   notes: string | null;
   shutters: number;
   items: OrderShareItem[];
+}
+
+/** An order whose glass has to be bought in and isn't marked procured yet. */
+export interface GlassToProcure {
+  id: string;
+  code: string;
+  vendorName: string;
+  /** In the client's words: "For <project> FTC Sliding 3 glass to be procured". */
+  note: string;
+  days: number;
 }
 
 /** The order page's share link and the WhatsApp link that sends it. */
@@ -294,6 +347,10 @@ export interface OrderDetail extends OrderListItem {
   customerPhone: string | null;
   pmName: string | null;
   pmPhone: string | null;
+  measuredBy: string | null;
+  siteVisitDate: string | null;
+  /** When the glass to be bought in was marked procured (null: still to buy, or nothing to buy). */
+  glassProcuredAt: string | null;
   source: OrderSource;
   sourceDetail: string | null;
   notes: string | null;

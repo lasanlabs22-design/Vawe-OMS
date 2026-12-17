@@ -1,30 +1,38 @@
 import { Hono } from "hono";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, desc, eq, gte, ilike, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
-import { expenses, getDb, orderEvents, orderItems, orderReturns, orders, payments, users, vendors, type Db } from "@vawe/db";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { expenses, getDb, orderEvents, orderFiles, orderItems, orderReturns, orders, payments, users, vendors, type Db } from "@vawe/db";
 import {
   cancelSchema,
+  defaultHingePosition,
   estimate,
   estimatePreviewSchema,
+  glassProcurementNote,
+  HINGE_POSITIONS,
   holdSchema,
+  isDesignGlass,
   materialUsage,
+  measureEdges,
   noteSchema,
   ORDER_STAGES,
   orderSchema,
   PAYMENT_TERM_DAYS,
   PRODUCTION_STAGES,
+  profileHingeEligible,
+  sizeIssues,
   stageChangeSchema,
   stagePhase,
   STAGE_LABELS,
   type Catalog,
   type Estimate,
   type GlassGroup,
+  type GlassToProcure,
   type OrderBoard,
   type OrderCardRow,
   type OrderDetail,
   type OrderFamily,
   type OrderInsights,
-  type OrderItemInput,
+  type OrderItemData,
   type OrderListItem,
   type OrderShareLink,
   type OrderStage,
@@ -35,6 +43,7 @@ import { env } from "../env";
 import { nextOrderCode } from "../lib/counters";
 import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST } from "../lib/dates";
 import { fail, idParam, readBody } from "../lib/http";
+import { parseJpegDataUrl } from "../lib/photos";
 import { getDefaultRates } from "../lib/settings";
 import { shareMessage, shareToken, toShare } from "../lib/share";
 import { requireAccess } from "../middleware/auth";
@@ -359,6 +368,9 @@ export async function loadOrderDetail(db: Db, id: string): Promise<OrderDetail |
     location: o.location,
     pmName: o.pmName,
     pmPhone: o.pmPhone,
+    measuredBy: o.measuredBy,
+    siteVisitDate: o.siteVisitDate,
+    glassProcuredAt: o.glassProcuredAt?.toISOString() ?? null,
     source: o.source,
     sourceDetail: o.sourceDetail,
     stage: o.stage,
@@ -450,24 +462,68 @@ orderRoutes.get("/orders/:id/share", view, async (c) => {
   return c.json(link);
 });
 
+// ---------- Pictures (measurement, design, glass reference) ----------
+
+// The browser shrinks pictures to at most 2000 px and under this size before uploading.
+const MAX_ORDER_PICTURE = 700 * 1024;
+
+orderRoutes.post("/order-files", edit, async (c) => {
+  let dataUrl: unknown;
+  try {
+    dataUrl = ((await c.req.json()) as { dataUrl?: unknown }).dataUrl;
+  } catch {
+    fail(400, "Upload a picture");
+  }
+  const jpeg = parseJpegDataUrl(dataUrl, MAX_ORDER_PICTURE);
+  if (!jpeg) fail(400, "Upload a JPEG picture under 700 KB");
+  const db = await getDb();
+  // Pictures never saved with an order are dropped after a day.
+  await db.delete(orderFiles).where(and(isNull(orderFiles.orderId), lt(orderFiles.createdAt, new Date(Date.now() - 86_400_000))));
+  const [row] = await db
+    .insert(orderFiles)
+    .values({ jpeg, bytes: Buffer.byteLength(jpeg, "base64"), uploadedBy: c.get("user").id })
+    .returning({ id: orderFiles.id });
+  return c.json({ id: row!.id }, 201);
+});
+
+orderRoutes.get("/order-files/:id", view, async (c) => {
+  const [f] = await (await getDb()).select({ jpeg: orderFiles.jpeg }).from(orderFiles).where(eq(orderFiles.id, idParam(c))).limit(1);
+  if (!f) fail(404, "No picture");
+  // A picture never changes once uploaded (a new upload gets a new id).
+  return c.body(Buffer.from(f.jpeg, "base64"), 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable" });
+});
+
+/** Procurement bought the glass this order needs. */
+orderRoutes.post("/orders/:id/glass-procured", edit, async (c) => {
+  const id = idParam(c);
+  const db = await getDb();
+  const [o] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  if (!o) fail(404, "Order not found");
+  const [needs] = await db
+    .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, id), eq(orderItems.glassProcurement, true)));
+  if (!needs?.n) fail(409, "This order has no glass to be procured");
+  if (!o.glassProcuredAt) {
+    const me = c.get("user");
+    await db.update(orders).set({ glassProcuredAt: new Date(), glassProcuredBy: me.id, updatedAt: new Date() }).where(eq(orders.id, id));
+    await db.insert(orderEvents).values({ orderId: id, kind: "procurement", note: "Glass procured", userId: me.id });
+  }
+  return c.json(await loadOrderDetail(db, id));
+});
+
 // ---------- Items: catalogue checks and pricing ----------
 
-type ResolvedItem = Required<Omit<OrderItemInput, "widthMm" | "heightMm" | "hingeHoles" | "quantity">> & {
-  widthMm: number;
-  heightMm: number;
-  hingeHoles: number;
-  quantity: number;
-  family: OrderFamily;
-  glassGroup: GlassGroup;
-};
+type ResolvedItem = OrderItemData & { family: OrderFamily; glassGroup: GlassGroup };
 
 const SLIDING_DIVIDERS = ["top only", "bottom only", "top and bottom", "double center line", "no divider"];
 
 /**
- * Checks each item against the catalogue and the workbook's rules, and fills in how it's priced.
+ * Checks each item against the catalogue, the workbook's rules and the client's shutter notes, and
+ * fills in how it's priced. Fields that don't apply to the item's family are cleared.
  * `allowInactive` lets an existing order keep options that have since been switched off.
  */
-function resolveItems(catalog: Catalog, items: (OrderItemInput & { widthMm: number; heightMm: number; hingeHoles: number; quantity: number })[], allowInactive: Set<string>): ResolvedItem[] {
+function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: Set<string>): ResolvedItem[] {
   const pick = <T extends { name: string; isActive: boolean }>(list: T[], name: string, what: string, row: number): T => {
     const found = list.find((x) => x.name === name);
     if (!found || (!found.isActive && !allowInactive.has(`${what}:${name}`))) fail(400, `Item ${row}: "${name}" isn't a current ${what}`, { field: `items.${row - 1}` });
@@ -493,7 +549,107 @@ function resolveItems(catalog: Catalog, items: (OrderItemInput & { widthMm: numb
     if (ot.family !== "profile_shutter" && !SLIDING_DIVIDERS.includes(div)) {
       fail(400, `Item ${row}: ${ot.name} only takes Top Only, Bottom Only, Top and Bottom, Double Center Line or No Divider`, { field: `items.${i}` });
     }
-    return { ...it, family: ot.family, glassGroup: glass.glassGroup } as ResolvedItem;
+
+    // Client's shutter notes: sizes outside the usual limits need a confirmation.
+    const field = { field: `items.${i}` };
+    const issues = sizeIssues(ot.family, it.widthMm, it.heightMm);
+    if (issues.length && !it.sizeConfirmed) fail(400, `Item ${row}: ${issues.join(" and ")}. Confirm the size to go ahead.`, field);
+
+    const out: ResolvedItem = {
+      ...it,
+      family: ot.family,
+      glassGroup: glass.glassGroup,
+      sizeConfirmed: issues.length > 0,
+      glassProcurement: glass.glassGroup !== "none" && it.glassProcurement,
+      glassFileId: isDesignGlass(glass.name) ? (it.glassFileId ?? null) : null,
+    };
+
+    if (ot.family === "profile_shutter") {
+      const hinge = it.hingePosition ?? defaultHingePosition(it.handlePosition);
+      if (!(HINGE_POSITIONS as readonly string[]).includes(hinge)) fail(400, `Item ${row}: choose the hinge position`, field);
+      if (hinge.toLowerCase() === pos) fail(400, `Item ${row}: the hinges can't be on the same side as the handle`, field);
+      const edges = measureEdges(hinge);
+      out.hingePosition = hinge;
+      if (it.hingeHoles > 2) {
+        if (!it.hingeFrom || !edges.includes(it.hingeFrom)) fail(400, `Item ${row}: with more than 2 hinges, say if they're measured from the ${edges[0]!.toLowerCase()} or ${edges[1]!.toLowerCase()}`, field);
+        if (!it.hingeMeasure) fail(400, `Item ${row}: enter the hinge measurement`, field);
+      } else {
+        out.hingeFrom = out.hingeMeasure = null;
+      }
+      if (div !== "no divider") {
+        if (!it.dividerFrom || !["Top", "Bottom"].includes(it.dividerFrom)) fail(400, `Item ${row}: say if the divider is measured from the top or bottom`, field);
+        if (!it.dividerMeasure) fail(400, `Item ${row}: enter the divider measurement`, field);
+      } else {
+        out.dividerFrom = out.dividerMeasure = null;
+      }
+      out.profileHinge = profileHingeEligible(it.frameType) ? (it.profileHinge ?? false) : null;
+      out.hasLock = false;
+      out.sections = null;
+      out.measurementFileId = out.designFileId = null;
+    } else {
+      out.hingePosition = out.profileHinge = out.hingeFrom = out.hingeMeasure = out.dividerFrom = out.dividerMeasure = null;
+      // The design's sections, each with its insert material (any glass type). Asked once a design is uploaded.
+      if (it.designFileId) {
+        const sections = it.sections?.length ? it.sections : [glass.name];
+        sections.forEach((name) => pick(catalog.glassTypes, name, "glass type", row));
+        out.sections = sections;
+      } else {
+        out.sections = null;
+      }
+    }
+    return out;
+  });
+}
+
+/** Checks the pictures an order's items point at exist and belong to no other order. Run before saving. */
+async function checkFiles(db: Db, orderId: string | null, items: ResolvedItem[]): Promise<string[]> {
+  const ids = [...new Set(items.flatMap((i) => [i.measurementFileId, i.designFileId, i.glassFileId]).filter((x): x is string => !!x))];
+  if (!ids.length) return ids;
+  const found = await db.select({ id: orderFiles.id, orderId: orderFiles.orderId }).from(orderFiles).where(inArray(orderFiles.id, ids));
+  if (found.length !== ids.length || found.some((f) => f.orderId && f.orderId !== orderId)) fail(400, "A picture on this order couldn't be found. Upload it again.");
+  return ids;
+}
+
+/** Links the pictures to the order and drops the ones no item uses any more. */
+async function attachFiles(db: Db, orderId: string, ids: string[]) {
+  if (ids.length) await db.update(orderFiles).set({ orderId }).where(inArray(orderFiles.id, ids));
+  await db.delete(orderFiles).where(and(eq(orderFiles.orderId, orderId), ids.length ? notInArray(orderFiles.id, ids) : undefined));
+}
+
+/** The items whose glass is to be bought in, as a key to see if that changed. */
+const procurementKey = (items: { glassProcurement: boolean; orderType: string; glassType: string; widthMm: number; heightMm: number; quantity: number }[]) =>
+  items
+    .filter((i) => i.glassProcurement)
+    .map((i) => [i.orderType, i.glassType, i.widthMm, i.heightMm, i.quantity].join("|"))
+    .join(";");
+
+/** Orders still waiting for glass to be bought in, oldest first. */
+export async function glassToProcure(db: Db): Promise<GlassToProcure[]> {
+  const rows = await db
+    .select({
+      id: orders.id,
+      code: orders.code,
+      vendorName: vendors.firmName,
+      projectName: orders.projectName,
+      customerName: orders.customerName,
+      createdAt: orders.createdAt,
+      orderType: orderItems.orderType,
+      quantity: orderItems.quantity,
+      glassType: orderItems.glassType,
+      widthMm: orderItems.widthMm,
+      heightMm: orderItems.heightMm,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .innerJoin(vendors, eq(vendors.id, orders.vendorId))
+    .where(and(eq(orderItems.glassProcurement, true), isNull(orders.glassProcuredAt), sql`${orders.stage} not in ('dispatched', 'delivered', 'cancelled')`))
+    .orderBy(asc(orders.createdAt), asc(orderItems.position));
+  const today = todayIST();
+  const byOrder = new Map<string, typeof rows>();
+  for (const r of rows) byOrder.set(r.id, [...(byOrder.get(r.id) ?? []), r]);
+  return [...byOrder.values()].map((list) => {
+    const o = list[0]!;
+    return { id: o.id, code: o.code, vendorName: o.vendorName, note: glassProcurementNote(o.projectName ?? o.customerName ?? o.vendorName, list), days: daysBetween(toDay(o.createdAt), today) };
   });
 }
 
@@ -550,6 +706,20 @@ async function writeItems(db: Db, orderId: string, items: ResolvedItem[], est: E
       quantity: it.quantity,
       sqft: est.itemSqft[i] ?? 0,
       amount: est.itemAmounts[i] ?? 0,
+      toughened: it.toughened,
+      hasLock: it.hasLock,
+      hingePosition: it.hingePosition ?? null,
+      profileHinge: it.profileHinge ?? null,
+      hingeFrom: it.hingeFrom ?? null,
+      hingeMeasure: it.hingeMeasure ?? null,
+      dividerFrom: it.dividerFrom ?? null,
+      dividerMeasure: it.dividerMeasure ?? null,
+      sizeConfirmed: it.sizeConfirmed,
+      glassProcurement: it.glassProcurement,
+      sections: it.sections ?? null,
+      measurementFileId: it.measurementFileId ?? null,
+      designFileId: it.designFileId ?? null,
+      glassFileId: it.glassFileId ?? null,
     })),
   );
 }
@@ -572,6 +742,7 @@ orderRoutes.post("/orders", edit, async (c) => {
   if (input.sourceDetail && !input.source) fail(400, "Choose where the order came from", { field: "source" });
   const db = await getDb();
   const items = resolveItems(await loadCatalog(), input.items, new Set());
+  const fileIds = await checkFiles(db, null, items);
   const est = await priceItems(db, input.vendorId, items);
 
   const id = await db.transaction(async (tx) => {
@@ -581,12 +752,14 @@ orderRoutes.post("/orders", edit, async (c) => {
       .values({
         code: await nextOrderCode(t, input.orderDate),
         vendorId: input.vendorId,
-        customerName: input.customerName ?? null,
+        customerName: input.customerName,
         customerPhone: input.customerPhone ?? null,
         projectName: input.projectName ?? null,
         location: input.location ?? null,
-        pmName: input.pmName ?? null,
+        pmName: input.pmName,
         pmPhone: input.pmPhone ?? null,
+        measuredBy: input.measuredBy ?? null,
+        siteVisitDate: input.siteVisitDate ?? null,
         source: input.source,
         sourceDetail: input.sourceDetail ?? null,
         orderDate: input.orderDate,
@@ -599,7 +772,11 @@ orderRoutes.post("/orders", edit, async (c) => {
       })
       .returning({ id: orders.id });
     await writeItems(t, order!.id, items, est);
+    await attachFiles(t, order!.id, fileIds);
     await t.insert(orderEvents).values({ orderId: order!.id, kind: "created", toStage: "design", userId: me.id });
+    // Procurement is told about glass to be bought in, in the order's history and on the Overview.
+    const toBuy = items.filter((i) => i.glassProcurement);
+    if (toBuy.length) await t.insert(orderEvents).values({ orderId: order!.id, kind: "procurement", note: glassProcurementNote(input.projectName ?? input.customerName, toBuy), userId: me.id });
     return order!.id;
   });
 
@@ -624,20 +801,35 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
   }
 
   // Options already on this order may stay even if switched off in the catalogue since.
-  const keep = new Set(oldItems.flatMap((i) => [`order type:${i.orderType}`, `frame type:${i.frameType}`, `frame colour:${i.frameColour}`, `glass type:${i.glassType}`, `handle position:${i.handlePosition}`, `handle type for ${i.orderType}:${i.handleType}`, `handle colour:${i.handleColour}`, `divider:${i.divider}`]));
+  const keep = new Set(
+    oldItems.flatMap((i) => [
+      `order type:${i.orderType}`,
+      `frame type:${i.frameType}`,
+      `frame colour:${i.frameColour}`,
+      `glass type:${i.glassType}`,
+      `handle position:${i.handlePosition}`,
+      `handle type for ${i.orderType}:${i.handleType}`,
+      `handle colour:${i.handleColour}`,
+      `divider:${i.divider}`,
+      ...(i.sections ?? []).map((s) => `glass type:${s}`),
+    ]),
+  );
   // Read before the transaction: loadCatalog uses its own query, which would wait on the open
   // transaction forever with the single-connection dev database.
-  const catalog = itemsChanged ? await loadCatalog() : null;
+  const items = itemsChanged ? resolveItems(await loadCatalog(), input.items, keep) : null;
+  const fileIds = items ? await checkFiles(db, id, items) : [];
 
   await db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     const details = {
-      customerName: input.customerName ?? null,
+      customerName: input.customerName,
       customerPhone: input.customerPhone ?? null,
       projectName: input.projectName ?? null,
       location: input.location ?? null,
-      pmName: input.pmName ?? null,
+      pmName: input.pmName,
       pmPhone: input.pmPhone ?? null,
+      measuredBy: input.measuredBy ?? null,
+      siteVisitDate: input.siteVisitDate ?? null,
       source: input.source,
       sourceDetail: input.sourceDetail ?? null,
       orderDate: input.orderDate,
@@ -646,11 +838,20 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       notes: input.notes ?? null,
       updatedAt: new Date(),
     };
-    if (catalog) {
-      const items = resolveItems(catalog, input.items, keep);
+    if (items) {
       const est = await priceItems(t, input.vendorId, items);
-      await t.update(orders).set({ ...details, vendorId: input.vendorId, ...totalsOf(est) }).where(eq(orders.id, id));
+      // Different glass to buy in: Procurement is told again and it counts as not bought yet.
+      const toBuyChanged = procurementKey(items) !== procurementKey(oldItems);
+      await t
+        .update(orders)
+        .set({ ...details, vendorId: input.vendorId, ...totalsOf(est), ...(toBuyChanged ? { glassProcuredAt: null, glassProcuredBy: null } : {}) })
+        .where(eq(orders.id, id));
       await writeItems(t, id, items, est);
+      await attachFiles(t, id, fileIds);
+      const toBuy = items.filter((i) => i.glassProcurement);
+      if (toBuyChanged && toBuy.length) {
+        await t.insert(orderEvents).values({ orderId: id, kind: "procurement", note: glassProcurementNote(input.projectName ?? input.customerName, toBuy), userId: me.id });
+      }
     } else {
       await t.update(orders).set(details).where(eq(orders.id, id));
     }
@@ -660,8 +861,36 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
   return c.json(await loadOrderDetail(db, id));
 });
 
-function itemKey(i: { orderType: string; frameType: string; frameColour: string; glassType: string; widthMm: number | string; heightMm: number | string; handlePosition: string; handleType: string; handleColour: string; divider: string; hingeHoles: number | string; quantity: number | string }) {
-  return [i.orderType, i.frameType, i.frameColour, i.glassType, Number(i.widthMm), Number(i.heightMm), i.handlePosition, i.handleType, i.handleColour, i.divider, Number(i.hingeHoles), Number(i.quantity)].join("|");
+/** What an item is, to tell if the items changed. Items saved before hinge position existed count as hinged across from the handle. */
+function itemKey(i: OrderItemData | typeof orderItems.$inferSelect) {
+  return JSON.stringify([
+    i.orderType,
+    i.frameType,
+    i.frameColour,
+    i.glassType,
+    Number(i.widthMm),
+    Number(i.heightMm),
+    i.handlePosition,
+    i.handleType,
+    i.handleColour,
+    i.divider,
+    Number(i.hingeHoles),
+    Number(i.quantity),
+    i.toughened,
+    i.hasLock,
+    i.hingePosition ?? defaultHingePosition(i.handlePosition),
+    i.profileHinge ?? false,
+    i.hingeFrom ?? null,
+    i.hingeMeasure ?? null,
+    i.dividerFrom ?? null,
+    i.dividerMeasure ?? null,
+    i.sizeConfirmed,
+    i.glassProcurement,
+    i.sections ?? null,
+    i.measurementFileId ?? null,
+    i.designFileId ?? null,
+    i.glassFileId ?? null,
+  ]);
 }
 
 /** Recalculate with the vendor's current rates (e.g. after a price change), before production only. */

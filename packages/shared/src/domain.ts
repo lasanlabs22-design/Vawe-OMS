@@ -34,7 +34,63 @@ export const GLASS_GROUP_LABELS: Record<GlassGroup, string> = {
   none: "No glass",
 };
 
-export const HINGE_HOLE_OPTIONS = [2, 3, 4, 5] as const;
+export const HINGE_HOLE_OPTIONS = [2, 3, 4, 5, 6] as const;
+
+// ---------- Shutter rules (client's shutter order notes, Dec 2026) ----------
+
+/** The side the hinges go on. By default the side across from the handle. */
+export const HINGE_POSITIONS = ["Left", "Right", "Top", "Bottom"] as const;
+
+export function defaultHingePosition(handlePosition: string): string {
+  const p = handlePosition.trim().toLowerCase();
+  if (p === "right" || p === "only bottom right") return "Left";
+  if (p === "left" || p === "only bottom left") return "Right";
+  if (p === "top") return "Bottom";
+  if (p === "bottom") return "Top";
+  return "Left";
+}
+
+/** Extra hinges and dividers are placed by a measurement taken from one edge: top or bottom along a side, left or right along the top or bottom. */
+export function measureEdges(hingePosition: string): [string, string] {
+  return /^(top|bottom)$/i.test(hingePosition.trim()) ? ["Left", "Right"] : ["Top", "Bottom"];
+}
+
+/** Hinges are supplied only with 20 mm (and 20 mm CNC) profiles, and with air and pin hinge profiles. */
+export const profileHingeEligible = (frameType: string) => /^20\s*mm|air|pin/i.test(frameType.trim());
+
+/** Most FTC sliding glass is bought in, so its glass starts marked "to be procured". */
+export const isFtc = (orderType: string) => /\bftc\b/i.test(orderType);
+
+/** Decorative glass that needs a reference picture (etched design, digital print, pattern). */
+export const isDesignGlass = (glassType: string) => /etched|digital print|pattern/i.test(glassType);
+
+/** Glass in stock is 8 ft × 4 ft or 8 ft × 6 ft: anything taller has to be bought in. */
+export const STOCK_GLASS_MAX_MM = 2438;
+
+/** Usual size limits per family, in mm. Beyond them the size needs a confirmation. */
+export const SIZE_LIMITS: Record<OrderFamily, { minW?: number; maxW: number; maxH: number }> = {
+  sliding: { minW: 600, maxW: 1200, maxH: 2950 },
+  profile_shutter: { maxW: 600, maxH: 2950 },
+};
+
+/** What is outside the usual size, in words; empty when the size is fine. */
+export function sizeIssues(family: OrderFamily, widthMm: number, heightMm: number): string[] {
+  const l = SIZE_LIMITS[family];
+  const out: string[] = [];
+  if (l.minW && widthMm > 0 && widthMm < l.minW) out.push(`width under ${l.minW} mm`);
+  if (widthMm > l.maxW) out.push(`width over ${l.maxW} mm`);
+  if (heightMm > l.maxH) out.push(`height over ${l.maxH} mm`);
+  return out;
+}
+
+/** The note Procurement gets, in the client's words: "For <project> FTC xx glass to be procured". */
+export function glassProcurementNote(project: string, items: { orderType: string; quantity: number; glassType: string; widthMm: number; heightMm: number }[]): string {
+  const what = items.map((i) => `${i.orderType} ${i.quantity} glass (${i.glassType}, ${i.widthMm} × ${i.heightMm} mm)`).join(", ");
+  return `For ${project} project, ${what} to be procured`;
+}
+
+/** At most this many sections can be marked on a sliding shutter's design. */
+export const MAX_SECTIONS = 12;
 
 // ---------- Vendors ----------
 

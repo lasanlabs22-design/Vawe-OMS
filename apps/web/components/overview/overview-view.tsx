@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, BarChart3, Boxes, CalendarDays, Clock3, Factory, Handshake, PackageSearch, PieChart, TrendingUp, Wallet } from "lucide-react";
-import { STAGE_LABELS, UNIT_LABELS, WIDGETS, type InventoryUnit, type OrderStage, type OverviewWidget } from "@vawe/shared";
+import { STAGE_LABELS, UNIT_LABELS, WIDGETS, type GlassToProcure, type InventoryUnit, type OrderStage, type OverviewWidget } from "@vawe/shared";
 import { change, CountUp, RaceChart, type RacePoint } from "../charts";
 import { MonthHero } from "../sales/month-hero";
 import { BulletList, CalendarHeatmap, Donut, Ring, SegmentedBar, StageFlow, VizCard, Waffle } from "../viz";
@@ -21,6 +21,7 @@ export interface OverviewData {
     lateDeliveries: number;
     delayed: DelayedOrder[];
     held: { id: string; code: string; vendorName: string; stage: OrderStage; reason: string | null; daysHeld: number }[];
+    glass: GlassToProcure[];
     phases: { pre: number; production: number; dispatched: number };
     stages: { stage: OrderStage; count: number }[];
     activity: { date: string; count: number }[];
@@ -106,7 +107,7 @@ export function OverviewView({ data, widgets }: { data: OverviewData; widgets: O
         {sales && <OrdersVsValue sales={sales} range={range} />}
         {finance && <ReceivedVsToReceive finance={finance} range={range} />}
         {orders && <ProductionStatus orders={orders} />}
-        <Procurement held={orders?.held ?? null} lines={inventory.lines} />
+        <Procurement held={orders?.held ?? null} glass={orders?.glass ?? []} lines={inventory.lines} />
       </div>
 
       <WidgetSection
@@ -287,7 +288,7 @@ function Stat({ label, value, hint, tone }: { label: string; value: number; hint
   );
 }
 
-function Procurement({ held, lines }: { held: NonNullable<OverviewData["orders"]>["held"] | null; lines: OverviewData["inventory"]["lines"] }) {
+function Procurement({ held, glass, lines }: { held: NonNullable<OverviewData["orders"]>["held"] | null; glass: GlassToProcure[]; lines: OverviewData["inventory"]["lines"] }) {
   const toReorder = lines.low + lines.out;
   return (
     <VizCard
@@ -316,7 +317,26 @@ function Procurement({ held, lines }: { held: NonNullable<OverviewData["orders"]
           ))}
         </ul>
       )}
-      {held && held.length === 0 && <p className="mb-4 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-good">All orders have their materials.</p>}
+      {held && held.length === 0 && glass.length === 0 && <p className="mb-4 rounded-lg bg-good-soft px-3 py-2 text-[13px] text-good">All orders have their materials.</p>}
+      {glass.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-2 text-[12px] font-medium tracking-wide text-ink-3 uppercase">Glass to be procured · {glass.length}</p>
+          <ul className="space-y-2.5">
+            {glass.slice(0, 3).map((g) => (
+              <li key={g.id} className="text-[13px]">
+                <div className="flex items-baseline justify-between gap-2">
+                  <Link href={`/orders/${g.id}`} className="font-medium tabular-nums hover:text-brand">
+                    {g.code} <span className="font-normal text-ink-3">· {g.vendorName}</span>
+                  </Link>
+                  <span className="shrink-0 text-ink-3">{g.days === 0 ? "today" : `${g.days} day${g.days === 1 ? "" : "s"}`}</span>
+                </div>
+                <p className="line-clamp-2 text-[12.5px] text-ink-2">{g.note}</p>
+              </li>
+            ))}
+          </ul>
+          {glass.length > 3 && <p className="mt-2 text-[12px] text-ink-3">and {glass.length - 3} more</p>}
+        </div>
+      )}
       <Link href="/inventory" className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 transition-colors hover:bg-surface-2">
         <span className="text-[13px]">
           <span className="font-semibold">{toReorder}</span> <span className="text-ink-2">stock line{toReorder === 1 ? "" : "s"} to reorder</span>

@@ -1,10 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, MessageCircle, PauseCircle, Pencil, Phone } from "lucide-react";
-import { canEdit, canView, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_TERM_LABELS, paymentTermsText, SOURCE_LABELS, sourceDetailLabel, STAGE_LABELS, type OrderDetail, type OrderShareLink } from "@vawe/shared";
+import { ArrowLeft, FileText, MessageCircle, PackageCheck, PackageSearch, PauseCircle, Pencil, Phone } from "lucide-react";
+import {
+  canEdit,
+  canView,
+  EXPENSE_LABELS,
+  glassProcurementNote,
+  itemExtras,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_TERM_LABELS,
+  paymentTermsText,
+  SOURCE_LABELS,
+  sourceDetailLabel,
+  STAGE_LABELS,
+  type OrderDetail,
+  type OrderShareLink,
+} from "@vawe/shared";
 import { LoadError, NoAccess } from "@/components/no-access";
-import { OrderActions, StageTrack } from "@/components/orders/order-actions";
+import { GlassProcuredButton, OrderActions, StageTrack } from "@/components/orders/order-actions";
 import { StageBadge } from "@/components/orders/order-bits";
 import { ShutterSketch } from "@/components/orders/shutter-sketch";
 import { Alert, Card } from "@/components/ui";
@@ -23,6 +37,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const o = res.data;
   const editable = canEdit(me, "order");
   const seeFinance = canView(me, "finance");
+  const glassToBuy = o.items.filter((i) => i.glassProcurement);
 
   return (
     <>
@@ -75,6 +90,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           </p>
         </div>
       )}
+      {glassToBuy.length > 0 && o.stage !== "cancelled" && (
+        <div className={`mb-5 flex flex-wrap items-start gap-3 rounded-xl px-4 py-3 text-sm ${o.glassProcuredAt ? "bg-good-soft text-good" : "bg-warn-soft text-warn"}`}>
+          {o.glassProcuredAt ? <PackageCheck size={18} className="mt-0.5 shrink-0" /> : <PackageSearch size={18} className="mt-0.5 shrink-0" />}
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">{o.glassProcuredAt ? "Glass procured" : "Glass to be procured"}</span>
+            {o.glassProcuredAt ? <span className="opacity-80"> · {dateTime(o.glassProcuredAt)}</span> : `: ${glassProcurementNote(o.projectName ?? o.customerName ?? o.vendorName, glassToBuy)}`}
+          </p>
+          {!o.glassProcuredAt && editable && !["dispatched", "delivered"].includes(o.stage) && <GlassProcuredButton orderId={o.id} />}
+        </div>
+      )}
 
       {o.stage !== "cancelled" && (
         <Card className="mb-5 p-5">
@@ -95,6 +120,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <Item label="Project" value={o.projectName} />
             <Item label="Location" value={o.location} />
             <Item label="Project manager" value={o.pmName} extra={o.pmPhone && <PhoneLink n={o.pmPhone} />} />
+            <Item label="Measurement taken by" value={[o.measuredBy, o.siteVisitDate && `site visit ${dayLong(o.siteVisitDate)}`].filter(Boolean).join(" · ")} />
             <Item label="Came from" value={`${SOURCE_LABELS[o.source]}${o.sourceDetail ? ` · ${sourceDetailLabel(o.source, o.sourceDetail)}` : ""}`} />
           </dl>
         </Card>
@@ -154,14 +180,22 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <p className="font-semibold tabular-nums">{money(it.amount)}</p>
                 </div>
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
-                  <Spec label="Size" value={`${it.widthMm} × ${it.heightMm} mm`} />
-                  <Spec label="Shutters" value={`${it.quantity} · ${number(it.sqft, 1)} sq ft`} />
+                  <Spec label="Size (W × H)" value={`${it.widthMm} × ${it.heightMm} mm${it.sizeConfirmed ? ", over size (confirmed)" : ""}`} />
+                  <Spec label={it.family === "sliding" ? "Sliders" : "Shutters"} value={`${it.quantity} · ${number(it.sqft, 1)} sq ft`} />
                   <Spec label="Profile" value={`${it.frameType} ${it.frameColour}`} />
-                  <Spec label="Glass" value={it.glassType} />
+                  <Spec label="Glass" value={`${it.glassType}${it.glassProcurement ? ", to be procured" : ""}`} />
                   <Spec label="Handle" value={`${it.handleType} ${it.handleColour} · ${it.handlePosition}`} />
-                  <Spec label="Divider" value={it.divider} />
-                  {it.family === "profile_shutter" && <Spec label="Hinge holes" value={String(it.hingeHoles)} />}
+                  {itemExtras(it).map((e) => (
+                    <Spec key={e.label} label={e.label} value={e.value} />
+                  ))}
                 </dl>
+                {(it.measurementFileId || it.designFileId || it.glassFileId) && (
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    <Picture id={it.measurementFileId} label="Measurement" />
+                    <Picture id={it.designFileId} label="Design" />
+                    <Picture id={it.glassFileId} label="Glass design" />
+                  </div>
+                )}
               </div>
             </li>
           ))}
@@ -279,6 +313,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                       <span className="font-medium">Hold released</span>
                       {e.note && `: ${e.note}`}
                     </>
+                  ) : e.kind === "procurement" ? (
+                    <>
+                      <span className="font-medium">Procurement</span>
+                      {e.note && `: ${e.note}`}
+                    </>
                   ) : e.kind === "cancelled" ? (
                     <>
                       <span className="font-medium text-bad">Cancelled</span>
@@ -331,6 +370,19 @@ function Money({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** An uploaded picture: a thumbnail that opens the full picture. */
+function Picture({ id, label }: { id: string | null; label: string }) {
+  if (!id) return null;
+  const src = `/api/v1/order-files/${id}`;
+  return (
+    <a href={src} target="_blank" rel="noopener noreferrer" className="group block w-24 text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element -- same-origin upload, shown as uploaded */}
+      <img src={src} alt={label} className="h-24 w-24 rounded-lg border border-line bg-white object-cover group-hover:border-brand" />
+      <span className="mt-1 block text-[12px] text-ink-3">{label}</span>
+    </a>
+  );
+}
+
 function Spec({ label, value, row }: { label: string; value: string; row?: boolean }) {
   return row ? (
     <div className="flex justify-between gap-3">
@@ -340,7 +392,7 @@ function Spec({ label, value, row }: { label: string; value: string; row?: boole
   ) : (
     <div className="min-w-0">
       <dt className="text-[12px] text-ink-3">{label}</dt>
-      <dd className="truncate">{value}</dd>
+      <dd className="break-words">{value}</dd>
     </div>
   );
 }
