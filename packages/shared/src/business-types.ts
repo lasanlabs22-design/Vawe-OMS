@@ -97,6 +97,8 @@ export interface VendorDetail extends Omit<VendorListItem, "stats" | "month" | "
   taxpayerType: string | null;
   gstRegisteredOn: string | null;
   gstCheckedAt: string | null;
+  /** The version the edit form started from; sent back on save to catch someone else's change. */
+  updatedAt: string;
   branches: number;
   rates: Rates;
   discountPercent: number;
@@ -374,6 +376,8 @@ export interface OrderDetail extends OrderListItem {
   materials: MaterialUsage;
   createdByName: string | null;
   createdAt: string;
+  /** The version the edit form started from; sent back on save to catch someone else's change. */
+  updatedAt: string;
 }
 
 export interface OrderBoard {

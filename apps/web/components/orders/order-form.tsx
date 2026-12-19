@@ -263,12 +263,14 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     setError(null);
     try {
       const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
-      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}`, body) : await api<OrderDetail>("POST", "/v1/orders", body);
+      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", "/v1/orders", body);
       router.push(`/orders/${saved.id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiFailure ? { message: err.message, field: err.body.field } : { message: "Couldn't save the order" });
       setBusy(false);
+      // Errors not tied to an item show at the top of the form, out of sight from the Save button.
+      if (!(err instanceof ApiFailure && err.body.field?.startsWith("items."))) window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 

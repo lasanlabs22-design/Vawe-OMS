@@ -134,7 +134,7 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
     if (isAdmin) body.rates = Object.fromEntries(Object.entries(d.rates).filter(([, v]) => v !== ""));
     else delete body.discountPercent;
     try {
-      const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}`, body) : await api<{ id: string }>("POST", "/v1/vendors", body);
+      const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}?expected=${encodeURIComponent(vendor.updatedAt)}`, body) : await api<{ id: string }>("POST", "/v1/vendors", body);
       router.push(`/vendors/${saved.id}`);
       router.refresh();
     } catch (e) {

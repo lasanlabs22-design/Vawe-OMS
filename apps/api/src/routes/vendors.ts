@@ -13,7 +13,7 @@ import {
   type VendorListItem,
 } from "@vawe/shared";
 import { nextVendorCode } from "../lib/counters";
-import { shiftMonth, todayIST } from "../lib/dates";
+import { shiftMonth, todayIST, whenIST } from "../lib/dates";
 import { lookupGstin } from "../lib/gst";
 import { fail, idParam, readBody } from "../lib/http";
 import { loadLedger, vendorStats, type LedgerOrder } from "../lib/ledger";
@@ -197,6 +197,7 @@ vendorRoutes.get("/vendors/:id", view, async (c) => {
     taxpayerType: v.taxpayerType,
     gstRegisteredOn: v.gstRegisteredOn,
     gstCheckedAt: v.gstCheckedAt?.toISOString() ?? null,
+    updatedAt: v.updatedAt.toISOString(),
     branches: v.branches,
     rates: v.rates,
     discountPercent: v.discountPercent,
@@ -224,6 +225,11 @@ vendorRoutes.patch("/vendors/:id", edit, async (c) => {
   const db = await getDb();
   const [existing] = await db.select().from(vendors).where(eq(vendors.id, id)).limit(1);
   if (!existing) fail(404, "Vendor not found");
+  // The edit form sends the version it opened; if someone saved since, don't overwrite their change.
+  const expected = Date.parse(c.req.query("expected") ?? "");
+  if (!Number.isNaN(expected) && existing.updatedAt.getTime() !== expected) {
+    fail(409, `This vendor was changed ${whenIST(existing.updatedAt)} after you opened it. Reload to see the changes, then make yours again.`, { code: "STALE" });
+  }
   onlyAdminsSetPrices(me, input, existing);
   if (input.firmName && input.firmName.toLowerCase() !== existing.firmName.toLowerCase()) {
     const dupe = await db

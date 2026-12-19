@@ -10,6 +10,13 @@ export function toDay(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+/** "at 3:42 pm" today, else "on 12 Dec at 3:42 pm", in India time. */
+export function whenIST(d: Date): string {
+  const time = new Intl.DateTimeFormat("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit", hour12: true }).format(d).toLowerCase();
+  if (toDay(d) === todayIST()) return `at ${time}`;
+  return `on ${new Intl.DateTimeFormat("en-IN", { timeZone: IST, day: "numeric", month: "short" }).format(d)} at ${time}`;
+}
+
 const parse = (day: string) => new Date(`${day}T00:00:00Z`);
 const format = (d: Date) => d.toISOString().slice(0, 10);
 
