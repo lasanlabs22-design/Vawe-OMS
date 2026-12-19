@@ -1,8 +1,9 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, users, vendorFollowups, vendors, type Db, type Vendor } from "@vawe/db";
 import {
+  checkGstin,
   followupSchema,
   followupUpdateSchema,
   settingsAccess,
@@ -13,9 +14,10 @@ import {
   type VendorListItem,
 } from "@vawe/shared";
 import { nextVendorCode } from "../lib/counters";
-import { shiftMonth, todayIST } from "../lib/dates";
-import { lookupGstin } from "../lib/gst";
+import { shiftMonth, todayIST, whenIST } from "../lib/dates";
+import { gstApiOn, lookupGstin, rememberedLookup } from "../lib/gst";
 import { fail, idParam, readBody } from "../lib/http";
+import { takeAttempt } from "../lib/rate-limit";
 import { loadLedger, vendorStats, type LedgerOrder } from "../lib/ledger";
 import { requireAccess } from "../middleware/auth";
 import type { AppEnv, AuthedUser } from "../types";
@@ -130,6 +132,13 @@ vendorRoutes.get("/vendor-options", async (c) => {
 vendorRoutes.post("/gst/lookup", view, async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { gstin?: unknown };
   if (typeof body.gstin !== "string") fail(400, "Send { gstin }");
+  const remembered = rememberedLookup(body.gstin);
+  if (remembered) return c.json(remembered);
+  // Each lookup that reaches the paid API costs money: at most 30 per person per 15 minutes.
+  if (gstApiOn() && checkGstin(body.gstin).valid) {
+    const wait = takeAttempt(`gst:${c.get("user").id}`);
+    if (wait) fail(429, `Too many GST lookups. Try again in ${Math.ceil(wait / 60)} minutes.`);
+  }
   return c.json(await lookupGstin(body.gstin));
 });
 
@@ -139,6 +148,22 @@ function onlyAdminsSetPrices(user: AuthedUser, input: { rates?: unknown; discoun
   const ratesChanged = input.rates !== undefined && JSON.stringify(input.rates) !== JSON.stringify(existing?.rates ?? {});
   const discountChanged = input.discountPercent !== undefined && input.discountPercent !== (existing?.discountPercent ?? 0);
   if (ratesChanged || discountChanged) fail(403, "Only admins with edit access to Catalogue & prices can change a vendor's prices or discount");
+}
+
+/**
+ * Another vendor with this GSTIN: refused once with a warning, and allowed when the form sends the
+ * save again with ?sameGstin=1 (branches of one firm in a state share a GSTIN).
+ */
+async function warnSameGstin(c: Context<AppEnv>, db: Db, gstin: string, exceptId?: string) {
+  if (c.req.query("sameGstin") === "1") return;
+  const [other] = await db
+    .select({ code: vendors.code, firmName: vendors.firmName })
+    .from(vendors)
+    .where(and(eq(vendors.gstin, gstin.toUpperCase()), exceptId ? ne(vendors.id, exceptId) : undefined))
+    .limit(1);
+  if (other) {
+    fail(409, `${other.code} ${other.firmName} already has this GSTIN. Press Save again to keep both (for example, a branch of the same firm).`, { field: "gstin", code: "SAME_GSTIN" });
+  }
 }
 
 vendorRoutes.post("/vendors", edit, async (c) => {
@@ -152,6 +177,7 @@ vendorRoutes.post("/vendors", edit, async (c) => {
     .where(sql`lower(${vendors.firmName}) = ${input.firmName.toLowerCase()}`)
     .limit(1);
   if (dupe.length) fail(409, "A vendor with this name already exists", { field: "firmName" });
+  if (input.gstin) await warnSameGstin(c, db, input.gstin);
   const [row] = await db
     .insert(vendors)
     .values({ ...input, gstin: input.gstin?.toUpperCase() ?? null, rates: input.rates ?? {}, code: await nextVendorCode(db), createdBy: me.id, isActive: input.isActive ?? true })
@@ -197,6 +223,7 @@ vendorRoutes.get("/vendors/:id", view, async (c) => {
     taxpayerType: v.taxpayerType,
     gstRegisteredOn: v.gstRegisteredOn,
     gstCheckedAt: v.gstCheckedAt?.toISOString() ?? null,
+    updatedAt: v.updatedAt.toISOString(),
     branches: v.branches,
     rates: v.rates,
     discountPercent: v.discountPercent,
@@ -224,6 +251,11 @@ vendorRoutes.patch("/vendors/:id", edit, async (c) => {
   const db = await getDb();
   const [existing] = await db.select().from(vendors).where(eq(vendors.id, id)).limit(1);
   if (!existing) fail(404, "Vendor not found");
+  // The edit form sends the version it opened; if someone saved since, don't overwrite their change.
+  const expected = Date.parse(c.req.query("expected") ?? "");
+  if (!Number.isNaN(expected) && existing.updatedAt.getTime() !== expected) {
+    fail(409, `This vendor was changed ${whenIST(existing.updatedAt)} after you opened it. Reload to see the changes, then make yours again.`, { code: "STALE" });
+  }
   onlyAdminsSetPrices(me, input, existing);
   if (input.firmName && input.firmName.toLowerCase() !== existing.firmName.toLowerCase()) {
     const dupe = await db
@@ -233,6 +265,8 @@ vendorRoutes.patch("/vendors/:id", edit, async (c) => {
       .limit(1);
     if (dupe.length) fail(409, "A vendor with this name already exists", { field: "firmName" });
   }
+  // Only when the GSTIN changes, so a vendor kept alongside another with the same GSTIN saves freely.
+  if (input.gstin && input.gstin.toUpperCase() !== existing.gstin) await warnSameGstin(c, db, input.gstin, id);
   const [row] = await db
     .update(vendors)
     .set({ ...input, ...(input.gstin !== undefined ? { gstin: input.gstin?.toUpperCase() ?? null } : {}), updatedAt: new Date() })

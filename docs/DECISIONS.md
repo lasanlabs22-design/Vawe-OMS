@@ -97,6 +97,8 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | Communication | Follow-ups: what to discuss, with whom, by when, outcome |
 | GSTIN lookup | Checked offline first (format, check digit, state, PAN), then Cashfree Secure ID when keys are set. Field names confirmed with the sandbox. Fetch fills legal and trade name, address, city, pincode, state (from the GST record), GST status, business type, taxpayer type, registration date and branches (principal place plus additional places). A GSTIN Cashfree has no record of is shown as not found. Cashfree only accepts whitelisted IPs, so production needs Railway's IP whitelisted or the public-key option |
 | Branches | A number only |
+| Same GSTIN on two vendors (decided 19 Dec) | Warned, not blocked: saving shows which vendor already has the GSTIN, and pressing Save again keeps both (branches of one firm in a state share a GSTIN). Checked only when a vendor is added or its GSTIN changes |
+| GST lookup cost | Each paid answer is kept for 24 hours, so a GSTIN is paid for once a day. At most 30 paid lookups per person per 15 minutes |
 | Walk-in customers | One built-in "Direct customer (walk-in)" vendor, with the customer's name and phone on each order |
 | Overview cards (client request, 4 Dec) | Always shown: active vendors, top vendors, new vendor performance, low performance vendors, current month vs last month. The walk-in account is left out of all five. Every earlier card is a widget each person adds with "Add widget", saved on their own account. The four summary tiles above the tabs became the "Owed to Vawe" widget |
 | Month comparisons | This month so far against the **same days** of last month (1 to 4 Dec vs 1 to 4 Nov), so the start of a month isn't compared with a whole month |
@@ -169,3 +171,4 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 - **WhatsApp alerts** sent by the system (needs the WhatsApp Business API). Sending an order's DWG by hand is built (above).
 - **Importing past orders and payments.**
 - **Dark mode:** follows the device setting; there's no manual toggle.
+- **"Same GSTIN detected" tab (planned, 19 Dec):** a list of vendors sharing a GSTIN, where staff mark each pair as a real branch or unmark it. Not built yet.

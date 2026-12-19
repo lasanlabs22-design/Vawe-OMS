@@ -41,8 +41,8 @@ import {
 } from "@vawe/shared";
 import { env } from "../env";
 import { nextOrderCode } from "../lib/counters";
-import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST } from "../lib/dates";
-import { fail, idParam, readBody } from "../lib/http";
+import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST, whenIST } from "../lib/dates";
+import { fail, idParam, readBody, ticketParam } from "../lib/http";
 import { parseJpegDataUrl } from "../lib/photos";
 import { getDefaultRates } from "../lib/settings";
 import { shareMessage, shareToken, toShare } from "../lib/share";
@@ -443,6 +443,7 @@ export async function loadOrderDetail(db: Db, id: string): Promise<OrderDetail |
     materials: materialUsage(items),
     createdByName: row.createdByName,
     createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
   };
 }
 
@@ -741,6 +742,12 @@ orderRoutes.post("/orders", edit, async (c) => {
   const input = await readBody(c, orderSchema);
   if (input.sourceDetail && !input.source) fail(400, "Choose where the order came from", { field: "source" });
   const db = await getDb();
+  // Before the file checks: a save sent again finds its pictures already attached to the saved order.
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const done = await loadOrderDetail(db, ticket);
+    if (done) return c.json(done);
+  }
   const items = resolveItems(await loadCatalog(), input.items, new Set());
   const fileIds = await checkFiles(db, null, items);
   const est = await priceItems(db, input.vendorId, items);
@@ -750,6 +757,7 @@ orderRoutes.post("/orders", edit, async (c) => {
     const [order] = await t
       .insert(orders)
       .values({
+        id: ticket,
         code: await nextOrderCode(t, input.orderDate),
         vendorId: input.vendorId,
         customerName: input.customerName,
@@ -791,6 +799,19 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
   const [existing] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!existing) fail(404, "Order not found");
   if (existing.stage === "cancelled") fail(409, "This order is cancelled");
+  // The edit form sends the version it opened; if someone saved since, don't overwrite their change.
+  const expected = Date.parse(c.req.query("expected") ?? "");
+  if (!Number.isNaN(expected) && existing.updatedAt.getTime() !== expected) {
+    const [last] = await db
+      .select({ name: users.name })
+      .from(orderEvents)
+      .leftJoin(users, eq(users.id, orderEvents.userId))
+      .where(and(eq(orderEvents.orderId, id), gte(orderEvents.createdAt, new Date(expected))))
+      .orderBy(desc(orderEvents.createdAt))
+      .limit(1);
+    const who = last?.name && last.name !== me.name ? ` by ${last.name}` : "";
+    fail(409, `This order was changed${who} ${whenIST(existing.updatedAt)} after you opened it. Reload to see the changes, then make yours again.`, { code: "STALE" });
+  }
 
   const oldItems = await db.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.position));
   const itemsChanged =

@@ -9,6 +9,19 @@ export class ApiFailure extends Error {
   }
 }
 
+/**
+ * A one-time ticket (a random UUID) for one save, sent as ?ticket=. Sending the same save again after
+ * a dropped connection then can't create a second entry. Not crypto.randomUUID: that only exists on
+ * https and localhost, and staff may test on the office network over plain http.
+ */
+export function newTicket(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** Calls the API from the browser (through this site's /api proxy). Throws ApiFailure on errors. */
 export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   let res: Response;
