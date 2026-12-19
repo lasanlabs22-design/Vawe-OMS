@@ -27,6 +27,7 @@ import { api, ApiFailure } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
+import { useUnsavedWarning } from "../unsaved-warning";
 import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
@@ -167,6 +168,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  useUnsavedWarning({ vendorId, details, urgent, items }, busy);
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
   const glassAsked = useRef(new Set<string>());
   const lockedItems = !!order && !["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"].includes(order.stage);

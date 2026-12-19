@@ -16,6 +16,7 @@ import {
 } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
 import { Alert, Button, Card, cx, Field, Input, Select } from "../ui";
+import { useUnsavedWarning } from "../unsaved-warning";
 
 type Draft = {
   firmName: string;
@@ -84,6 +85,7 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
   const [busy, setBusy] = useState(false);
   const [gst, setGst] = useState<GstLookup | null>(null);
   const [checking, setChecking] = useState(false);
+  useUnsavedWarning(d, busy);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const field = (k: keyof Draft) => ({
