@@ -21,19 +21,41 @@ function signature(clientId: string): string | undefined {
   return publicEncrypt({ key: pem, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha1" }, payload).toString("base64");
 }
 
+/** Whether lookups go to the paid GST API (otherwise only the free offline check runs). */
+export const gstApiOn = () => process.env.GST_PROVIDER === "cashfree" && !!process.env.CASHFREE_CLIENT_ID && !!process.env.CASHFREE_CLIENT_SECRET;
+
+// Answers from the paid API are kept for a day, so the same GSTIN is never paid for twice in a day.
+// Kept in memory: fine for one API instance, and a restart only costs one more lookup per GSTIN.
+const DAY_MS = 24 * 60 * 60_000;
+const remembered = new Map<string, { result: GstLookup; until: number }>();
+
+/** A paid answer for this GSTIN from the last 24 hours, if there is one. */
+export function rememberedLookup(input: string): GstLookup | undefined {
+  const key = input.trim().toUpperCase();
+  const hit = remembered.get(key);
+  if (hit && hit.until > Date.now()) return hit.result;
+  remembered.delete(key);
+  return undefined;
+}
+
+function remember(gstin: string, result: GstLookup): GstLookup {
+  remembered.set(gstin, { result, until: Date.now() + DAY_MS });
+  return result;
+}
+
 export async function lookupGstin(input: string): Promise<GstLookup> {
   const check = checkGstin(input);
   if (!check.valid) return { valid: false, reason: check.reason, source: "offline" };
   const base: GstLookup = { valid: true, gstin: check.gstin, state: check.state, pan: check.pan, source: "offline", details: null };
 
-  if (process.env.GST_PROVIDER !== "cashfree" || !process.env.CASHFREE_CLIENT_ID || !process.env.CASHFREE_CLIENT_SECRET) {
+  if (!gstApiOn()) {
     return { ...base, message: "The GSTIN looks right. Automatic company details turn on once the GST API keys are added." };
   }
 
   const host = process.env.CASHFREE_ENV === "production" ? "https://api.cashfree.com" : "https://sandbox.cashfree.com";
   let signed: string | undefined;
   try {
-    signed = signature(process.env.CASHFREE_CLIENT_ID);
+    signed = signature(process.env.CASHFREE_CLIENT_ID!);
   } catch (err) {
     console.error("CASHFREE_PUBLIC_KEY can't be used:", (err as Error).message);
     return { ...base, message: "The GST lookup is misconfigured (the Cashfree public key can't be read). The GSTIN itself looks right." };
@@ -43,8 +65,8 @@ export async function lookupGstin(input: string): Promise<GstLookup> {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-client-id": process.env.CASHFREE_CLIENT_ID,
-        "x-client-secret": process.env.CASHFREE_CLIENT_SECRET,
+        "x-client-id": process.env.CASHFREE_CLIENT_ID!,
+        "x-client-secret": process.env.CASHFREE_CLIENT_SECRET!,
         ...(signed ? { "x-cf-signature": signed } : {}),
       },
       body: JSON.stringify({ GSTIN: check.gstin }),
@@ -53,12 +75,12 @@ export async function lookupGstin(input: string): Promise<GstLookup> {
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) return { ...base, message: `The GST service said: ${String(data.message ?? res.statusText)}` };
     // A well-formed GSTIN that isn't registered comes back as 200 "GSTIN Doesn't Exist", without `valid`.
-    if (data.valid !== true) return { valid: false, reason: "No GST registration found for this GSTIN. Check it with the vendor.", source: "api" };
+    if (data.valid !== true) return remember(check.gstin, { valid: false, reason: "No GST registration found for this GSTIN. Check it with the vendor.", source: "api" });
     const text = (o: Record<string, unknown> | undefined, k: string) => (typeof o?.[k] === "string" && o[k] ? (o[k] as string).trim() : undefined);
     const split = (data.principal_place_split_address ?? undefined) as Record<string, unknown> | undefined;
     const others = Array.isArray(data.additional_address_array) ? data.additional_address_array.length : 0;
     const registeredOn = text(data, "date_of_registration");
-    return {
+    return remember(check.gstin, {
       ...base,
       source: "api",
       details: {
@@ -74,7 +96,7 @@ export async function lookupGstin(input: string): Promise<GstLookup> {
         registeredOn: registeredOn && /^\d{4}-\d{2}-\d{2}$/.test(registeredOn) ? registeredOn : undefined,
         branches: 1 + others,
       },
-    };
+    });
   } catch {
     return { ...base, message: "The GST service didn't answer. The GSTIN itself looks right; try again later for the details." };
   }

@@ -85,6 +85,8 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
   const [busy, setBusy] = useState(false);
   const [gst, setGst] = useState<GstLookup | null>(null);
   const [checking, setChecking] = useState(false);
+  // The GSTIN the API warned is already another vendor's: saving again with it keeps both.
+  const [sameGstinOk, setSameGstinOk] = useState<string | null>(null);
   useUnsavedWarning(d, busy);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -135,12 +137,17 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
     const body: Record<string, unknown> = { ...d, rates: undefined };
     if (isAdmin) body.rates = Object.fromEntries(Object.entries(d.rates).filter(([, v]) => v !== ""));
     else delete body.discountPercent;
+    const params = new URLSearchParams();
+    if (vendor) params.set("expected", vendor.updatedAt);
+    if (sameGstinOk && sameGstinOk === d.gstin.trim().toUpperCase()) params.set("sameGstin", "1");
+    const query = params.toString() ? `?${params}` : "";
     try {
-      const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}?expected=${encodeURIComponent(vendor.updatedAt)}`, body) : await api<{ id: string }>("POST", "/v1/vendors", body);
+      const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}${query}`, body) : await api<{ id: string }>("POST", `/v1/vendors${query}`, body);
       router.push(`/vendors/${saved.id}`);
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiFailure ? { message: e.message, field: e.body.field } : { message: "Couldn't save" });
+      if (e instanceof ApiFailure && e.body.code === "SAME_GSTIN") setSameGstinOk(d.gstin.trim().toUpperCase());
       setBusy(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
