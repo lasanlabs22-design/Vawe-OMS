@@ -23,7 +23,7 @@ import {
   type OrderDetail,
   type OrderSource,
 } from "@vawe/shared";
-import { api, ApiFailure } from "@/lib/client-api";
+import { api, ApiFailure, newTicket } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
@@ -167,6 +167,8 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
   const [estimating, setEstimating] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A new order is created once, however many times Save is pressed after a dropped connection.
+  const ticket = useRef(newTicket());
   const [ask, setAsk] = useState<Ask | null>(null);
   useUnsavedWarning({ vendorId, details, urgent, items }, busy);
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
@@ -265,7 +267,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     setError(null);
     try {
       const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
-      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", "/v1/orders", body);
+      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}`, body);
       router.push(`/orders/${saved.id}`);
       router.refresh();
     } catch (err) {

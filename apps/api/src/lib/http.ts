@@ -35,6 +35,15 @@ export function idParam(c: Context, name = "id"): string {
   return id;
 }
 
+/**
+ * The form's one-time ticket (?ticket=<uuid>). It becomes the new row's id, so a save sent again after
+ * a dropped connection finds the row already there and returns it instead of making a second one.
+ */
+export function ticketParam(c: Context): string | undefined {
+  const t = c.req.query("ticket");
+  return t && UUID.test(t) ? t.toLowerCase() : undefined;
+}
+
 /** The caller's IP as Railway's proxy reports it. For logs and rate limits only: it can be spoofed. */
 export function clientIp(c: Context): string | null {
   return c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;

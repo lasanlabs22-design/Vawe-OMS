@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownToLine, ArrowUpFromLine, Plus, Scale, Settings2 } from "lucide-react";
 import {
@@ -15,7 +15,7 @@ import {
   type OrderOption,
   type SupplierView,
 } from "@vawe/shared";
-import { api, ApiFailure } from "@/lib/client-api";
+import { api, ApiFailure, newTicket } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
 import { Alert, Button, Dialog, Field, Input, Select } from "../ui";
 
@@ -23,11 +23,14 @@ function useSave(onDone: () => void) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<unknown>) => {
+  // One ticket per entry: kept across retries of the same entry, renewed once it is saved.
+  const ticket = useRef(newTicket());
+  const run = async (fn: (ticket: string) => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await fn();
+      await fn(ticket.current);
+      ticket.current = newTicket();
       onDone();
       router.refresh();
     } catch (e) {
@@ -190,7 +193,7 @@ export function MoveStock({ item, variant }: { item: InventoryItemView; variant:
         : kind === "in"
           ? { kind, variantId: variant.id, quantity: qty, reason, movedOn, purchaseId: purchaseId || null }
           : { kind, variantId: variant.id, quantity: qty, reason, movedOn, orderId: orderId || null };
-    run(() => api("POST", "/v1/inventory/movements", body));
+    run((t) => api("POST", `/v1/inventory/movements?ticket=${t}`, body));
   }
 
   return (

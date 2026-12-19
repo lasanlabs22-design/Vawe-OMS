@@ -19,7 +19,7 @@ import {
   type ReturnView,
 } from "@vawe/shared";
 import { addDays, eachDay, isDay, shiftMonth, todayIST } from "../lib/dates";
-import { fail, idParam, readBody } from "../lib/http";
+import { fail, idParam, readBody, ticketParam } from "../lib/http";
 import { daysOverdue, loadLedger, outstandingOf } from "../lib/ledger";
 import { requireAccess, requireAdmin } from "../middleware/auth";
 import type { AppEnv } from "../types";
@@ -207,6 +207,11 @@ financeRoutes.get("/payments", view, async (c) => {
 financeRoutes.post("/payments", edit, async (c) => {
   const input = await readBody(c, paymentSchema);
   const db = await getDb();
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const [done] = await db.select().from(payments).where(eq(payments.id, ticket)).limit(1);
+    if (done) return c.json(done);
+  }
   const [o] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
   if (!o) fail(400, "Order not found", { field: "orderId" });
   if (o.stage === "cancelled") fail(409, "That order is cancelled");
@@ -214,7 +219,7 @@ financeRoutes.post("/payments", edit, async (c) => {
   const me = c.get("user");
   const [row] = await db
     .insert(payments)
-    .values({ orderId: o.id, vendorId: o.vendorId, amount: input.amount, method: input.method, reference: input.reference ?? null, paidOn: input.paidOn, note: input.note ?? null, recordedBy: me.id })
+    .values({ id: ticket, orderId: o.id, vendorId: o.vendorId, amount: input.amount, method: input.method, reference: input.reference ?? null, paidOn: input.paidOn, note: input.note ?? null, recordedBy: me.id })
     .returning();
   await db.insert(orderEvents).values({ orderId: o.id, kind: "payment", note: `Payment of ₹${input.amount.toLocaleString("en-IN")} recorded (${input.method})`, userId: me.id });
   return c.json(row, 201);
@@ -257,13 +262,18 @@ financeRoutes.get("/expenses", view, async (c) => {
 financeRoutes.post("/expenses", edit, async (c) => {
   const input = await readBody(c, expenseSchema);
   const db = await getDb();
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const [done] = await db.select().from(expenses).where(eq(expenses.id, ticket)).limit(1);
+    if (done) return c.json(done);
+  }
   if (input.orderId) {
     const [o] = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, input.orderId)).limit(1);
     if (!o) fail(400, "Order not found", { field: "orderId" });
   }
   const [row] = await db
     .insert(expenses)
-    .values({ category: input.category, orderId: input.orderId ?? null, amount: input.amount, spentOn: input.spentOn, description: input.description ?? null, recordedBy: c.get("user").id })
+    .values({ id: ticket, category: input.category, orderId: input.orderId ?? null, amount: input.amount, spentOn: input.spentOn, description: input.description ?? null, recordedBy: c.get("user").id })
     .returning();
   return c.json(row, 201);
 });
@@ -305,12 +315,17 @@ financeRoutes.get("/returns", view, async (c) => {
 financeRoutes.post("/returns", edit, async (c) => {
   const input = await readBody(c, returnSchema);
   const db = await getDb();
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const [done] = await db.select().from(orderReturns).where(eq(orderReturns.id, ticket)).limit(1);
+    if (done) return c.json(done);
+  }
   const [o] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
   if (!o) fail(400, "Order not found", { field: "orderId" });
   const me = c.get("user");
   const [row] = await db
     .insert(orderReturns)
-    .values({ orderId: o.id, vendorId: o.vendorId, amount: input.amount, items: input.items ?? null, reason: input.reason, returnedOn: input.returnedOn, recordedBy: me.id })
+    .values({ id: ticket, orderId: o.id, vendorId: o.vendorId, amount: input.amount, items: input.items ?? null, reason: input.reason, returnedOn: input.returnedOn, recordedBy: me.id })
     .returning();
   await db.insert(orderEvents).values({ orderId: o.id, kind: "return", note: `Return recorded: ${input.reason}${input.amount ? ` (credit ₹${input.amount.toLocaleString("en-IN")})` : ""}`, userId: me.id });
   return c.json(row, 201);
@@ -362,6 +377,11 @@ financeRoutes.get("/finance/payables", view, async (c) => {
 financeRoutes.post("/purchases", edit, async (c) => {
   const input = await readBody(c, purchaseSchema);
   const db = await getDb();
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const [done] = await db.select().from(purchases).where(eq(purchases.id, ticket)).limit(1);
+    if (done) return c.json(done);
+  }
   // Every purchase belongs to a supplier on the list; a name not seen before is added to it.
   const byName = () => db.select().from(suppliers).where(sql`lower(${suppliers.name}) = lower(${input.supplierName})`).limit(1);
   let [supplier] = await byName();
@@ -374,6 +394,7 @@ financeRoutes.post("/purchases", edit, async (c) => {
     const [p] = await tx
       .insert(purchases)
       .values({
+        id: ticket,
         supplierId: supplier!.id,
         supplierName: supplier!.name,
         invoiceNo: input.invoiceNo ?? null,
@@ -393,8 +414,14 @@ financeRoutes.post("/purchases", edit, async (c) => {
 financeRoutes.post("/purchases/:id/payments", edit, async (c) => {
   const id = idParam(c);
   const input = await readBody(c, supplierPaymentSchema);
-  if (input.paidOn > addDays(todayIST(), 1)) fail(400, "The payment date is in the future", { field: "paidOn" });
   const db = await getDb();
+  // Before the checks: a payment sent again would otherwise be refused as "already paid in full".
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const [done] = await db.select().from(supplierPayments).where(eq(supplierPayments.id, ticket)).limit(1);
+    if (done) return c.json(done);
+  }
+  if (input.paidOn > addDays(todayIST(), 1)) fail(400, "The payment date is in the future", { field: "paidOn" });
   const row = await db.transaction(async (tx) => {
     // Lock the purchase so two people paying it at once can't pay more than is owed.
     const [p] = await tx.select().from(purchases).where(eq(purchases.id, id)).for("update");
@@ -405,7 +432,7 @@ financeRoutes.post("/purchases/:id/payments", edit, async (c) => {
     if (input.amount > left) fail(400, `Only ₹${left.toLocaleString("en-IN")} is left to pay`, { field: "amount" });
     const [created] = await tx
       .insert(supplierPayments)
-      .values({ purchaseId: id, amount: input.amount, method: input.method, reference: input.reference ?? null, paidOn: input.paidOn, recordedBy: c.get("user").id })
+      .values({ id: ticket, purchaseId: id, amount: input.amount, method: input.method, reference: input.reference ?? null, paidOn: input.paidOn, recordedBy: c.get("user").id })
       .returning();
     return created!;
   });

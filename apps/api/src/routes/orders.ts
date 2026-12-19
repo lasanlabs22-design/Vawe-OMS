@@ -42,7 +42,7 @@ import {
 import { env } from "../env";
 import { nextOrderCode } from "../lib/counters";
 import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST, whenIST } from "../lib/dates";
-import { fail, idParam, readBody } from "../lib/http";
+import { fail, idParam, readBody, ticketParam } from "../lib/http";
 import { parseJpegDataUrl } from "../lib/photos";
 import { getDefaultRates } from "../lib/settings";
 import { shareMessage, shareToken, toShare } from "../lib/share";
@@ -742,6 +742,12 @@ orderRoutes.post("/orders", edit, async (c) => {
   const input = await readBody(c, orderSchema);
   if (input.sourceDetail && !input.source) fail(400, "Choose where the order came from", { field: "source" });
   const db = await getDb();
+  // Before the file checks: a save sent again finds its pictures already attached to the saved order.
+  const ticket = ticketParam(c);
+  if (ticket) {
+    const done = await loadOrderDetail(db, ticket);
+    if (done) return c.json(done);
+  }
   const items = resolveItems(await loadCatalog(), input.items, new Set());
   const fileIds = await checkFiles(db, null, items);
   const est = await priceItems(db, input.vendorId, items);
@@ -751,6 +757,7 @@ orderRoutes.post("/orders", edit, async (c) => {
     const [order] = await t
       .insert(orders)
       .values({
+        id: ticket,
         code: await nextOrderCode(t, input.orderDate),
         vendorId: input.vendorId,
         customerName: input.customerName,

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { EXPENSE_CATEGORIES, EXPENSE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type ExpenseCategory, type OrderOption, type PaymentMethod, type PurchaseView, type SupplierView } from "@vawe/shared";
-import { api, ApiFailure } from "@/lib/client-api";
+import { api, ApiFailure, newTicket } from "@/lib/client-api";
 import { dayLabel, todayIST } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { Alert, Button, cx, Dialog, Field, Input, Select } from "../ui";
@@ -71,11 +71,14 @@ function useSubmit(onDone: () => void) {
   const router = useRouter();
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  async function run(fn: () => Promise<unknown>) {
+  // One ticket per entry: kept across retries of the same entry, renewed once it is saved.
+  const ticket = useRef(newTicket());
+  async function run(fn: (ticket: string) => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
-      await fn();
+      await fn(ticket.current);
+      ticket.current = newTicket();
       onDone();
       router.refresh();
     } catch (e) {
@@ -118,7 +121,7 @@ export function RecordPayment({ initialOrderId }: { initialOrderId?: string }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    run(() => api("POST", "/v1/payments", { orderId: order?.id, amount, method, paidOn, reference, note }));
+    run((t) => api("POST", `/v1/payments?ticket=${t}`, { orderId: order?.id, amount, method, paidOn, reference, note }));
   };
 
   return (
@@ -197,7 +200,7 @@ export function AddExpense({ defaultCategory = "production" }: { defaultCategory
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api("POST", "/v1/expenses", { category, orderId: order?.id ?? null, amount, spentOn, description }));
+            run((t) => api("POST", `/v1/expenses?ticket=${t}`, { category, orderId: order?.id ?? null, amount, spentOn, description }));
           }}
           className="space-y-4"
         >
@@ -260,7 +263,7 @@ export function AddReturn() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api("POST", "/v1/returns", { orderId: order?.id, amount: amount || 0, returnedOn, reason, items }));
+            run((t) => api("POST", `/v1/returns?ticket=${t}`, { orderId: order?.id, amount: amount || 0, returnedOn, reason, items }));
           }}
           className="space-y-4"
         >
@@ -329,7 +332,7 @@ export function AddPurchase() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api("POST", "/v1/purchases", { supplierName, invoiceNo, purchasedOn, amount, description, paidMethod: paidMethod || null, dueOn: paidMethod ? null : dueOn }));
+            run((t) => api("POST", `/v1/purchases?ticket=${t}`, { supplierName, invoiceNo, purchasedOn, amount, description, paidMethod: paidMethod || null, dueOn: paidMethod ? null : dueOn }));
           }}
           className="space-y-4"
         >
@@ -424,7 +427,7 @@ export function PaySupplier({ purchase: p, canDelete }: { purchase: PurchaseView
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => api("POST", `/v1/purchases/${p.id}/payments`, { amount: value, method, paidOn, reference }));
+              run((t) => api("POST", `/v1/purchases/${p.id}/payments?ticket=${t}`, { amount: value, method, paidOn, reference }));
             }}
             className="space-y-4"
           >

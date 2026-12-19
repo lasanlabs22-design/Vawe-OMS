@@ -16,7 +16,7 @@ import {
   type SupplierView,
 } from "@vawe/shared";
 import { addDays, monthBounds, shiftMonth, todayIST } from "../lib/dates";
-import { fail, idParam, readBody } from "../lib/http";
+import { fail, idParam, readBody, ticketParam } from "../lib/http";
 import { requireAccess } from "../middleware/auth";
 import type { AppEnv } from "../types";
 
@@ -245,7 +245,7 @@ inventoryRoutes.patch("/inventory/items/:id", editStock, async (c) => {
   return c.json(row);
 });
 
-async function move(db: Db, args: { variantId: string; delta: number; kind: "in" | "out" | "adjust"; reason: string | null; orderId?: string | null; purchaseId?: string | null; movedOn: string; userId: string }) {
+async function move(db: Db, args: { id?: string; variantId: string; delta: number; kind: "in" | "out" | "adjust"; reason: string | null; orderId?: string | null; purchaseId?: string | null; movedOn: string; userId: string }) {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     // Lock the stock line so two people moving stock at once can't lose an update.
@@ -256,7 +256,7 @@ async function move(db: Db, args: { variantId: string; delta: number; kind: "in"
     await t.update(inventoryVariants).set({ stock: balance }).where(eq(inventoryVariants.id, v.id));
     const [m] = await t
       .insert(stockMovements)
-      .values({ variantId: v.id, kind: args.kind, quantity: r2(args.delta), balanceAfter: balance, reason: args.reason, orderId: args.orderId ?? null, purchaseId: args.purchaseId ?? null, userId: args.userId, movedOn: args.movedOn })
+      .values({ id: args.id, variantId: v.id, kind: args.kind, quantity: r2(args.delta), balanceAfter: balance, reason: args.reason, orderId: args.orderId ?? null, purchaseId: args.purchaseId ?? null, userId: args.userId, movedOn: args.movedOn })
       .returning();
     return m!;
   });
@@ -292,6 +292,12 @@ inventoryRoutes.post("/inventory/movements", editStock, async (c) => {
   const input = await readBody(c, movementSchema);
   const db = await getDb();
   const userId = c.get("user").id;
+  // Before the checks: a recount sent again would otherwise be refused as "nothing to adjust".
+  const id = ticketParam(c);
+  if (id) {
+    const [done] = await db.select().from(stockMovements).where(eq(stockMovements.id, id)).limit(1);
+    if (done) return c.json(done);
+  }
   if (input.movedOn > addDays(todayIST(), 1)) fail(400, "The date is in the future", { field: "movedOn" });
 
   if (input.kind === "in") {
@@ -299,19 +305,19 @@ inventoryRoutes.post("/inventory/movements", editStock, async (c) => {
       const [p] = await db.select({ id: purchases.id }).from(purchases).where(eq(purchases.id, input.purchaseId)).limit(1);
       if (!p) fail(400, "Purchase not found", { field: "purchaseId" });
     }
-    return c.json(await move(db, { variantId: input.variantId, delta: input.quantity, kind: "in", reason: input.reason ?? null, purchaseId: input.purchaseId, movedOn: input.movedOn, userId }), 201);
+    return c.json(await move(db, { id, variantId: input.variantId, delta: input.quantity, kind: "in", reason: input.reason ?? null, purchaseId: input.purchaseId, movedOn: input.movedOn, userId }), 201);
   }
   if (input.kind === "out") {
     if (input.orderId) {
       const [o] = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, input.orderId)).limit(1);
       if (!o) fail(400, "Order not found", { field: "orderId" });
     }
-    return c.json(await move(db, { variantId: input.variantId, delta: -input.quantity, kind: "out", reason: input.reason ?? null, orderId: input.orderId, movedOn: input.movedOn, userId }), 201);
+    return c.json(await move(db, { id, variantId: input.variantId, delta: -input.quantity, kind: "out", reason: input.reason ?? null, orderId: input.orderId, movedOn: input.movedOn, userId }), 201);
   }
   // Adjustment: a recount sets the stock to what was counted.
   const [v] = await db.select({ stock: inventoryVariants.stock }).from(inventoryVariants).where(eq(inventoryVariants.id, input.variantId)).limit(1);
   if (!v) fail(404, "Stock line not found");
   const delta = r2(input.countedStock - v.stock);
   if (delta === 0) fail(400, "The count matches the current stock: nothing to adjust", { field: "countedStock" });
-  return c.json(await move(db, { variantId: input.variantId, delta, kind: "adjust", reason: input.reason, movedOn: input.movedOn, userId }), 201);
+  return c.json(await move(db, { id, variantId: input.variantId, delta, kind: "adjust", reason: input.reason, movedOn: input.movedOn, userId }), 201);
 });
