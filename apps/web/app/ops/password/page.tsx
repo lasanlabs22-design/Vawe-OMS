@@ -12,7 +12,7 @@ export default async function OpsPasswordPage() {
   if (!me.data.mustChangePassword) redirect("/ops/profile");
 
   return (
-    <AuthFrame area="Ops console" title={`Welcome, ${me.data.name.split(" ")[0]}`} subtitle="Choose your own password to replace the temporary one.">
+    <AuthFrame scope="ops" title={`Welcome, ${me.data.name.split(" ")[0]}`} subtitle="Choose your own password to replace the temporary one.">
       <ChangePasswordForm scope="ops" forced />
     </AuthFrame>
   );

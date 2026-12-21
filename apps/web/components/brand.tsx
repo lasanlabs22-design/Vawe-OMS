@@ -21,16 +21,3 @@ export function Wordmark({ height = 16, tone }: { height?: number; tone?: "dark"
     </>
   );
 }
-
-/** Mark + wordmark lock-up. `sub` names the area (Dashboard, Ops console). */
-export function Lockup({ sub, tone }: { sub?: string; tone?: "dark" | "light" }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <LogoMark size={30} />
-      <div>
-        <Wordmark height={14} tone={tone} />
-        {sub && <p className="mt-1 text-[10.5px] font-medium tracking-[0.14em] text-ink-3 uppercase">{sub}</p>}
-      </div>
-    </div>
-  );
-}
