@@ -12,7 +12,10 @@ export type ActivityAction =
   | "user.updated"
   | "user.password_reset"
   | "user.deactivated"
-  | "user.reactivated";
+  | "user.reactivated"
+  | "data.sample_loaded"
+  | "data.sample_removed"
+  | "data.wiped";
 
 export async function logActivity(
   db: Db,

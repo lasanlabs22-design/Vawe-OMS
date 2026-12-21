@@ -35,6 +35,12 @@ function describe(e: ActivityEntry): string {
       return `${who} deactivated ${whom}`;
     case "user.reactivated":
       return `${who} reactivated ${whom}`;
+    case "data.sample_loaded":
+      return `${who} loaded sample data (${Number(meta.orders ?? 0)} orders, ${Number(meta.vendors ?? 0)} vendors)`;
+    case "data.sample_removed":
+      return `${who} removed the sample data`;
+    case "data.wiped":
+      return `${who} removed all data (${Number(meta.orders ?? 0)} orders, ${Number(meta.vendors ?? 0)} vendors)`;
     default:
       return `${who}: ${e.action}`;
   }

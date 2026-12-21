@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import {
   CATALOG_KINDS,
   EXPENSE_CATEGORIES,
@@ -451,6 +451,21 @@ export const stockMovements = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("movements_variant_idx").on(t.variantId, t.createdAt), index("movements_date_idx").on(t.movedOn)],
+);
+
+// ---------- Sample data ----------
+
+// Rows created by "Load sample data" in ops, so they (and anything later attached to them) can be
+// removed again without touching what the client entered. kind: vendor | order | expense | purchase |
+// supplier | variant.
+export const sampleRows = pgTable(
+  "sample_rows",
+  {
+    kind: text("kind").notNull(),
+    rowId: uuid("row_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.rowId] })],
 );
 
 export type Vendor = typeof vendors.$inferSelect;

@@ -71,6 +71,14 @@ export interface ActivityPage {
   entries: ActivityEntry[];
 }
 
+/** Ops → Data: how much sample data is loaded, and how much data there is in all. */
+export interface DataSummary {
+  /** Sample data is being loaded or removed right now. */
+  busy: boolean;
+  sample: { vendors: number; orders: number; expenses: number; purchases: number; suppliers: number; stockLines: number };
+  all: { vendors: number; orders: number; payments: number; expenses: number; purchases: number; suppliers: number; stockMovements: number };
+}
+
 /** Every error the API returns has this shape. */
 export interface ApiError {
   error: string;
