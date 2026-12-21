@@ -165,6 +165,17 @@ The estimate rebuilds the workbook's formulas (`packages/shared/src/pricing.ts`,
 | Procurement | Orders on hold for procurement, longest held first, and the stock lines at or under their reorder level |
 | Delayed order | Not dispatched yet and past its expected delivery date |
 
+## Sample data and a fresh start (Ops → Data)
+
+| Question | Default |
+| --- | --- |
+| Who can use it | Admins, in the ops console. Loading needs edit access to every module, since the data goes through those modules |
+| What the sample is | 6 vendors named "Sample …" with their own rates, 36 orders over the last 4 months (older ones delivered, 2 on hold, 1 cancelled, 1 return), payments, 2 follow-ups, daily production costs for 60 days, 8 purchases from 3 "Sample …" suppliers, and 18 new stock colour lines with usage. Fictional names only |
+| The client's price list | Untouched: sample vendors carry their own rates |
+| Removing the sample | Removes everything it created, plus anything later attached to it (an order placed with a sample vendor, a payment on a sample order). Order and vendor numbers then carry on from the highest one left |
+| Remove all data keeps | People and access, the catalogue, the stock list and its colour lines (stock set to zero), the price list, company details and the activity log. Everything else goes; numbering restarts at 0001. Confirmed by typing DELETE |
+| Records | Each load, removal and wipe shows in ops Activity |
+
 ## Not built yet (waiting on the client)
 
 - **Email one-time codes, password-reset emails and payment reminders:** waiting on Resend and domain DNS.

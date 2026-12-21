@@ -10,6 +10,7 @@ import { authRoutes } from "./routes/auth";
 import { catalogRoutes } from "./routes/catalog";
 import { financeRoutes } from "./routes/finance";
 import { inventoryRoutes } from "./routes/inventory";
+import { opsDataRoutes } from "./routes/ops-data";
 import { opsUsers } from "./routes/ops-users";
 import { orderRoutes } from "./routes/orders";
 import { overviewRoutes } from "./routes/overview";
@@ -36,6 +37,7 @@ app.route("/auth", authRoutes("app"));
 // Ops console (ops.vaweinterio.in), admins only
 app.route("/ops/auth", authRoutes("ops"));
 app.route("/ops", opsUsers);
+app.route("/ops", opsDataRoutes((path, init) => app.request(path, init)));
 
 // The dashboard's modules. Every route needs a dashboard session; each module then checks the
 // person's access (view/edit) itself.

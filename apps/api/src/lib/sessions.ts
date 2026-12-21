@@ -43,6 +43,17 @@ export async function startSession(c: Context, db: Db, userId: string, scope: Sc
   return tokenHash;
 }
 
+/**
+ * A 15-minute dashboard session for work the server does on someone's behalf through its own routes
+ * (loading sample data from ops). Returns the Cookie header to send and a function that ends it.
+ */
+export async function startInternalSession(db: Db, userId: string): Promise<{ cookie: string; end: () => Promise<void> }> {
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = hashToken(token);
+  await db.insert(sessions).values({ tokenHash, userId, scope: "app", expiresAt: new Date(Date.now() + 15 * 60_000), userAgent: "internal" });
+  return { cookie: `${COOKIE.app}=${token}`, end: async () => void (await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash))) };
+}
+
 export async function endSession(c: Context, db: Db, scope: Scope): Promise<void> {
   const token = getCookie(c, COOKIE[scope]);
   if (token) await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));

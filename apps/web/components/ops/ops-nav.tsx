@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { History, LogOut, UserRound, Users } from "lucide-react";
+import { Database, History, LogOut, UserRound, Users } from "lucide-react";
 import type { Me } from "@vawe/shared";
 import { SignOutButton } from "../auth-forms";
 import { LogoMark, Wordmark } from "../brand";
@@ -12,6 +12,7 @@ import { Avatar, cx } from "../ui";
 const LINKS = [
   { href: "/ops", label: "People", icon: Users },
   { href: "/ops/activity", label: "Activity", icon: History },
+  { href: "/ops/data", label: "Data", icon: Database },
   { href: "/ops/profile", label: "My profile", icon: UserRound },
 ];
 
