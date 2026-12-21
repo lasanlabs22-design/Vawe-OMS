@@ -8,7 +8,8 @@
 // Stop `pnpm dev` first when using the embedded database: only one process can open it.
 import { parseArgs } from "node:util";
 import { asc, eq } from "drizzle-orm";
-import { closeDb, getDb, sessions, users } from "@vawe/db";
+import { closeDb, getDb, sessions, userPermissions, users } from "@vawe/db";
+import { FULL_ADMIN_PERMISSIONS, PERMISSION_KEYS } from "@vawe/shared";
 import { hashPassword, temporaryPassword } from "../src/lib/passwords";
 
 const { values } = parseArgs({
@@ -46,7 +47,16 @@ try {
       if (existing) throw new Error(`${email} already has an account. Use --reset to give it a new password.`);
       const name = values.name?.trim();
       if (!name) throw new Error('Pass --name "Their Name"');
-      await db.insert(users).values({ name, email, role: "admin", passwordHash, mustChangePassword: true });
+      await db.transaction(async (t) => {
+        const [created] = await t
+          .insert(users)
+          .values({ name, email, role: "admin", passwordHash, mustChangePassword: true })
+          .returning({ id: users.id });
+        // Same access ops gives a new admin: edit everywhere.
+        await t
+          .insert(userPermissions)
+          .values(PERMISSION_KEYS.map((module) => ({ userId: created!.id, module, level: FULL_ADMIN_PERMISSIONS[module]! })));
+      });
       console.log(`Created admin ${name} <${email}>.`);
     }
     console.log(`Temporary password: ${password}`);

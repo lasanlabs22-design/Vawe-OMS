@@ -69,17 +69,25 @@ pnpm build                              # production builds of API and web
 
 ## Deploy on Railway
 
-One Railway project, three services: **Postgres**, **api** and **web**. Connect the GitHub repo to both app services and leave each one's root directory at the repo root (it's a pnpm workspace).
+Railway project `vawe-oms` (Lasan Labs' account), region Singapore, three services: **Postgres**, **api** and **web**. Both app services deploy `main` from the GitHub repo with Railpack, root directory left at the repo root (it's a pnpm workspace). Railway no longer reads `railway.json` for new services, so these settings live on each service:
 
-| Service | Config file (Settings → Config-as-code) | Variables |
-| --- | --- | --- |
-| api | `apps/api/railway.json` | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=4000`, `NODE_ENV=production`, `APP_ORIGIN=https://app.vaweinterio.in`, `OPS_ORIGIN=https://ops.vaweinterio.in`, `SHARE_SECRET=<long random string>`, `WHATSAPP_TO=<91 + number>` |
-| web | `apps/web/railway.json` | `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000`, `APP_HOST=app.vaweinterio.in`, `OPS_HOST=ops.vaweinterio.in`, `NODE_ENV=production` |
+| Service | Build / start | Health check | Watch paths |
+| --- | --- | --- | --- |
+| api | `pnpm --filter @vawe/api build` / `node apps/api/dist/index.js` | `/health` | `apps/api/**`, `packages/**`, `pnpm-lock.yaml` |
+| web | `pnpm --filter @vawe/web build` / `pnpm --filter @vawe/web start` | `/login` | `apps/web/**`, `packages/shared/**`, `pnpm-lock.yaml` |
 
-- The **api** service needs no public domain: the web service reaches it on Railway's private network.
-- Give the **web** service both custom domains, `app.vaweinterio.in` and `ops.vaweinterio.in`, and add the CNAME records Railway shows at the DNS provider.
+Both restart on failure (5 retries) with a 120 s health check timeout.
+
+| Service | Variables |
+| --- | --- |
+| api | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PORT=4000`, `NODE_ENV=production`, `APP_ORIGIN`, `OPS_ORIGIN`, `SHARE_SECRET=<long random string>`, optional `WHATSAPP_TO=<91 + number>` |
+| web | `API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:4000`, `PORT=3000`, `NODE_ENV=production`, `APP_HOST`, `OPS_HOST` at go-live |
+
+- **While the client tests** it runs on `https://vawe-oms.up.railway.app` only: `APP_ORIGIN` and `OPS_ORIGIN` are both that address and `APP_HOST`/`OPS_HOST` are unset, so one address serves the dashboard and `/ops`.
+- **At go-live:** give the **web** service the custom domains `app.vaweinterio.in` and `ops.vaweinterio.in`, add the CNAME records Railway shows at the DNS provider, set `APP_HOST`/`OPS_HOST` on web and change both origins on api to match.
+- The **api** service needs no public domain: the web service reaches it on Railway's private network. Postgres has no public address either.
 - The API migrates the database itself on start-up, then fills in the catalogue, stock list and walk-in vendor if they're missing.
-- Create the first admin from your machine with the **public** Postgres URL: put `DATABASE_URL=<DATABASE_PUBLIC_URL>` in `apps/api/.env`, then `pnpm admin --email … --name "…"`. Remove it from `.env` afterwards.
+- **Running a script against the live database** (`pnpm admin`, `import:workbook`): open a temporary public address with `railway tcp-proxy create --port 5432 -s Postgres`, run the script with `DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@<proxy endpoint>/railway` set in the shell, then `railway tcp-proxy delete <id> -s Postgres --yes`. `pnpm admin --email … --name "…"` creates an admin with edit on every module and prints a temporary password.
 - Optional, once the client has keys: `GST_PROVIDER=cashfree`, `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_ENV=sandbox|production` on the api service turn on GSTIN company-detail lookup. Until then GSTINs are still checked offline (format, check digit, state). Cashfree only accepts whitelisted IPs or signed calls, and Railway has no fixed outgoing IP: in Cashfree (Developers → Two-Factor Authentication) switch the method to **Public Key**, generate the key, and set `CASHFREE_PUBLIC_KEY` to the `.pem` file's contents. The production download is password-protected (Cashfree emails the password).
 
 ## Security
