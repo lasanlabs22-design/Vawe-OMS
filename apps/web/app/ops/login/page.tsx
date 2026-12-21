@@ -12,7 +12,7 @@ export default async function OpsLoginPage({ searchParams }: { searchParams: Pro
 
   const { expired } = await searchParams;
   return (
-    <AuthFrame area="Ops console" title="Ops console" subtitle="Admins only. Manage who can use the dashboard and what they can do.">
+    <AuthFrame scope="ops" title="Admin sign in" subtitle="For Vawe Interio admins only.">
       <LoginForm scope="ops" notice={expired ? "Your console session ended. Please sign in again." : undefined} />
     </AuthFrame>
   );
