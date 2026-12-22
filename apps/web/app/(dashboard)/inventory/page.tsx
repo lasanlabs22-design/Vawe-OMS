@@ -213,7 +213,33 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     if (!res.ok) return <LoadError message={res.error.error} />;
     body = (
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Phones: one row per movement, with the change and balance on screen. */}
+        <ul className="divide-y divide-line sm:hidden">
+          {res.data.length === 0 && <li className="p-8 text-center text-sm text-ink-3">No stock movements yet.</li>}
+          {res.data.map((m) => (
+            <li key={m.id} className="px-4 py-2.5 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0">
+                  {m.itemName} <span className="text-ink-3">· {m.colour}</span>
+                </span>
+                <span className={cx("shrink-0 font-medium tabular-nums", m.quantity > 0 ? "text-good" : "text-bad")}>
+                  {m.quantity > 0 ? "+" : ""}
+                  {number(m.quantity, 2)} {UNIT_LABELS[m.unit]}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[12.5px] text-ink-3">
+                <span className="min-w-0" title={dateTime(m.createdAt)}>
+                  {dayLabel(m.movedOn)} · {m.kind === "in" ? "Stock in" : m.kind === "out" ? "Stock out" : "Recount"}
+                  {m.orderCode && ` · ${m.orderCode}`}
+                  {m.reason && ` · ${m.reason}`}
+                  {m.userName && ` · ${m.userName}`}
+                </span>
+                <span className="shrink-0 tabular-nums">Balance {number(m.balanceAfter, 2)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="bg-surface-2 text-left text-[12px] text-ink-3">
               <tr>

@@ -30,9 +30,33 @@ export function StageBadge({ stage, onHold, urgent }: { stage: OrderStage; onHol
 
 export function OrderTable({ orders, showVendor = true, empty = "No orders yet." }: { orders: OrderListItem[]; showVendor?: boolean; empty?: string }) {
   if (!orders.length) return <Card className="p-8 text-center text-sm text-ink-3">{empty}</Card>;
+  const fullyPaid = (o: OrderListItem) => o.paid >= o.total - 0.5 && o.total > 0;
   return (
     <Card className="overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* Phones: one card per order, so the stage and the money stay on screen. */}
+      <ul className="divide-y divide-line sm:hidden">
+        {orders.map((o) => (
+          <li key={o.id}>
+            <Link href={`/orders/${o.id}`} className="block px-4 py-3 transition-colors active:bg-surface-2/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-medium tabular-nums">{o.code}</span>
+                <span className="font-medium tabular-nums">{money(o.total)}</span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[12.5px]">
+                <span className="min-w-0 text-ink-2">{[showVendor ? o.vendorName : null, o.projectName ?? o.customerName].filter(Boolean).join(" · ") || "—"}</span>
+                <span className={cx("shrink-0 tabular-nums", fullyPaid(o) ? "text-good" : "text-ink-3")}>{fullyPaid(o) ? "Paid" : `${money(o.paid)} paid`}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <StageBadge stage={o.stage} onHold={o.onHold} urgent={o.urgent} />
+                <span className="text-[12px] text-ink-3">
+                  {dayLabel(o.orderDate)} · {o.shutters} shutter{o.shutters === 1 ? "" : "s"}
+                </span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-surface-2 text-left text-[12px] text-ink-3">
             <tr>
@@ -65,7 +89,7 @@ export function OrderTable({ orders, showVendor = true, empty = "No orders yet."
                 </td>
                 <td className="px-3 py-3 text-right font-medium tabular-nums">{money(o.total)}</td>
                 <td className={cx("px-4 py-3 text-right tabular-nums sm:px-5", o.paid >= o.total - 0.5 ? "text-good" : "text-ink-2")}>
-                  {o.paid >= o.total - 0.5 && o.total > 0 ? "Paid" : money(o.paid)}
+                  {fullyPaid(o) ? "Paid" : money(o.paid)}
                 </td>
               </tr>
             ))}

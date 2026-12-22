@@ -98,7 +98,43 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <StatTile label="Overdue" value={res.data.filter((r) => r.daysOverdue > 0).reduce((s, r) => s + r.outstanding, 0)} format="moneyShort" tone="bad" hint="Past the due date" delay={120} />
         </div>
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Phones: one card per order, so what's owing stays on screen. */}
+          <ul className="divide-y divide-line sm:hidden">
+            {res.data.length === 0 && <li className="p-8 text-center text-sm text-ink-3">Nothing owed. Every order is paid.</li>}
+            {res.data.map((r) => (
+              <li key={r.orderId} className="px-4 py-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium tabular-nums">
+                    {canView(me, "order") ? (
+                      <Link href={`/orders/${r.orderId}`} className="hover:text-brand">
+                        {r.orderCode}
+                      </Link>
+                    ) : (
+                      r.orderCode
+                    )}
+                  </span>
+                  <span className={cx("font-semibold tabular-nums", r.daysOverdue > 0 && "text-bad")}>{money(r.outstanding)}</span>
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[12.5px] text-ink-3">
+                  <span className="min-w-0">
+                    {r.vendorName} · {STAGE_LABELS[r.stage]}
+                  </span>
+                  <span className="shrink-0 tabular-nums">of {money(r.total)}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px]">
+                  {r.dueDate ? (
+                    <>
+                      <span className="text-ink-2">Due {dayLabel(r.dueDate)}</span>
+                      {r.daysOverdue > 0 && <Badge tone={r.daysOverdue > 30 ? "bad" : "warn"}>{r.daysOverdue} days late</Badge>}
+                    </>
+                  ) : (
+                    <span className="text-ink-3">Due after delivery</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-surface-2 text-left text-[12px] text-ink-3">
                 <tr>

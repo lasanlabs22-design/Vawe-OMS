@@ -110,7 +110,7 @@ export function AddColour({ item, suggestions }: { item: InventoryItemView; sugg
   const listId = `colours-${item.id}`;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft">
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-medium whitespace-nowrap text-brand hover:bg-brand-soft">
         <Plus size={13} /> Add colour
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Add a colour: ${item.name}`}>

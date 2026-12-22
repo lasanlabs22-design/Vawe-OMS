@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cx } from "@/lib/cx";
 
@@ -41,8 +41,17 @@ export function PendingFrame({ children, className }: { children: ReactNode; cla
 
 export function Tabs({ name = "tab", tabs, value }: { name?: string; tabs: { value: string; label: string }[]; value: string }) {
   const { set } = useUrlState();
+  const ref = useRef<HTMLDivElement>(null);
+  // On a phone the row scrolls sideways: keep the chosen tab in view (centred), without moving the page.
+  useEffect(() => {
+    const list = ref.current;
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    const offset = tab.getBoundingClientRect().left - list.getBoundingClientRect().left;
+    list.scrollTo({ left: list.scrollLeft + offset - (list.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
+  }, [value]);
   return (
-    <div role="tablist" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1">
+    <div ref={ref} role="tablist" className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1">
       {tabs.map((t) => (
         <button
           key={t.value}

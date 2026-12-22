@@ -118,7 +118,32 @@ function VendorTable({ vendors }: { vendors: VendorListItem[] }) {
   if (!vendors.length) return <Card className="p-8 text-center text-sm text-ink-3">No vendors match.</Card>;
   return (
     <Card className="overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* Phones: one card per vendor, so what they owe stays on screen. */}
+      <ul className="divide-y divide-line sm:hidden">
+        {vendors.map((v) => (
+          <li key={v.id} className={cx(!v.isActive && "opacity-60")}>
+            <Link href={`/vendors/${v.id}`} className="block px-4 py-3 transition-colors active:bg-surface-2/60">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-medium">{v.firmName}</span>
+                <span className="shrink-0 font-medium tabular-nums">{money(v.stats.outstanding)}</span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[12.5px] text-ink-3">
+                <span className="min-w-0">
+                  {v.code}
+                  {v.contact1Name && ` · ${v.contact1Name}`}
+                  {!v.isActive && " · Inactive"}
+                </span>
+                {v.stats.overdue > 0 && <span className="shrink-0 text-bad tabular-nums">{money(v.stats.overdue)} overdue</span>}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <HealthBadge health={v.stats.health} />
+                <span className="text-[12px] text-ink-3">{v.stats.lastOrderDate ? `Last order ${dayLabel(v.stats.lastOrderDate)}` : "No orders yet"}</span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-surface-2 text-left text-[12px] text-ink-3">
             <tr>
