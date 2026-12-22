@@ -230,6 +230,24 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The page never moves sideways: nothing can push it wider than the screen, and a sideways swipe
+   doesn't bounce it past the edge. Rows that scroll on purpose (tabs, wide tables) still scroll. */
+html {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
+/* iPhone Safari zooms in on any field with text under 16px when it's tapped, and stays zoomed, so
+   the page then pans left and right. Touch screens get 16px fields (outside @layer, so this wins
+   over the smaller text-[13px] sizes some compact fields use). */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
