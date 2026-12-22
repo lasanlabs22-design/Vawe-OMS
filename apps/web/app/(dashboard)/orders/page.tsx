@@ -106,7 +106,7 @@ function Pipeline({ board, activeStage }: { board: OrderBoard; activeStage?: str
               href={activeStage === s ? "/orders?tab=active" : `/orders?tab=all&stage=${s}`}
               title={STAGE_LABELS[s]}
               className={cx(
-                "group flex min-w-[74px] flex-1 flex-col justify-end rounded-xl p-2 transition-colors",
+                "group flex min-w-[84px] flex-1 flex-col justify-end rounded-xl p-2 transition-colors",
                 activeStage === s ? "bg-brand-soft" : "hover:bg-surface-2",
               )}
             >

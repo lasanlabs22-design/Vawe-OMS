@@ -191,7 +191,12 @@ function OptionRow({ item, kind, compact }: { item: CatalogItem & { family?: Ord
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() && name !== item.name && patch({ name: name.trim() })}
         aria-label="Option name"
-        className={cx("min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-line focus:border-brand focus:outline-none", compact ? "text-[13px]" : "text-sm font-medium")}
+        className={cx(
+          "min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-line focus:border-brand focus:outline-none",
+          compact ? "text-[13px]" : "text-sm font-medium",
+          // Long order type names (Telescopic Sliding (1 F + 3 S)...) get their own line on phones.
+          kind === "order_type" && "max-sm:basis-full",
+        )}
       />
       {kind === "order_type" && item.family && <Badge tone="neutral">{item.family === "sliding" ? "Sliding pricing" : "Profile shutter pricing"}</Badge>}
       {kind === "glass_type" && item.glassGroup && (

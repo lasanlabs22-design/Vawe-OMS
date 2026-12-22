@@ -329,7 +329,7 @@ function ProductOrders({ d }: { d: OrderInsights }) {
               <details key={p.orderType} className="group py-3 first:pt-0 last:pb-0">
                 <summary className="grid cursor-pointer list-none grid-cols-[15px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-[13px] sm:grid-cols-[15px_minmax(0,14rem)_minmax(0,1fr)_9.5rem] [&::-webkit-details-marker]:hidden">
                   <ChevronRight size={15} aria-hidden className="text-ink-3 transition-transform group-open:rotate-90" />
-                  <span className="truncate font-medium">{p.orderType}</span>
+                  <span className="font-medium sm:truncate">{p.orderType}</span>
                   <span className="text-right tabular-nums sm:order-last">
                     <span className="font-semibold">{plural(p.orders, "order")}</span> <span className="text-ink-3">· {plural(p.shutters, "shutter")}</span>
                   </span>

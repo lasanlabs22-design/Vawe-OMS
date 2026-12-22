@@ -314,7 +314,7 @@ export function ColumnChart({
                   tabIndex={0}
                   aria-label={`${d.label}: ${valueFormat(d.value)}`}
                   onPointerEnter={() => setHover(i)}
-                  onPointerLeave={() => setHover(null)}
+                  onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
                   onFocus={() => setHover(i)}
                   onBlur={() => setHover(null)}
                   className="outline-none"
@@ -463,7 +463,7 @@ export function TrendChart({
             tabIndex={0}
             aria-label={`${aLabel}: hover or use arrow keys for values`}
             onPointerMove={onMove}
-            onPointerLeave={() => setHover(null)}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
             onFocus={() => setHover((h) => h ?? n - 1)}
             onBlur={() => setHover(null)}
             onKeyDown={(e) => {
@@ -668,7 +668,7 @@ export function RaceChart({
               {h.now !== null && <circle cx={xAt(hover!)} cy={yAt(h.now)} r={4.5} fill={color} stroke="var(--surface)" strokeWidth={2} />}
             </g>
           )}
-          <rect x={0} y={0} width={width} height={yAt(0)} fill="transparent" onPointerMove={onMove} onPointerLeave={() => onHover(null)} />
+          <rect x={0} y={0} width={width} height={yAt(0)} fill="transparent" onPointerMove={onMove} onPointerLeave={(e) => e.pointerType === "mouse" && onHover(null)} />
         </svg>
       )}
       {h && (

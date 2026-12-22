@@ -80,7 +80,7 @@ export function Donut({
                   strokeDashoffset={-offset}
                   style={{ transition: `stroke-dasharray 900ms ${EASE} ${i * 140}ms, stroke-width 150ms` }}
                   onPointerEnter={() => setHover(i)}
-                  onPointerLeave={() => setHover(null)}
+                  onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
                 />
               );
               offset += len;
@@ -98,7 +98,7 @@ export function Donut({
             <button
               type="button"
               onPointerEnter={() => setHover(i)}
-              onPointerLeave={() => setHover(null)}
+              onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               className={cx("flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors", hover === i && "bg-surface-2")}
@@ -171,7 +171,7 @@ export function SegmentedBar({ parts, format = (n) => n.toLocaleString("en-IN") 
               <div
                 key={p.label}
                 onPointerEnter={() => setHover(i)}
-                onPointerLeave={() => setHover(null)}
+                onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
                 className="h-full first:rounded-l-full last:rounded-r-full"
                 style={{
                   background: p.color,
@@ -185,7 +185,7 @@ export function SegmentedBar({ parts, format = (n) => n.toLocaleString("en-IN") 
       </div>
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
         {parts.map((p, i) => (
-          <li key={p.label} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} className="flex items-center gap-2 text-[13px]">
+          <li key={p.label} onPointerEnter={() => setHover(i)} onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)} className="flex items-center gap-2 text-[13px]">
             <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: p.color }} />
             <span className="min-w-0 flex-1 truncate text-ink-2">{p.label}</span>
             <span className="font-semibold tabular-nums">{format(p.value)}</span>
@@ -281,7 +281,7 @@ export function CalendarHeatmap({
                     key={d.date}
                     title={`${fmt(d.date)}: ${format(d.count)}`}
                     onPointerEnter={() => setHover(d)}
-                    onPointerLeave={() => setHover(null)}
+                    onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
                     className="size-[14px] rounded-[3px] transition-opacity"
                     style={{
                       background: level(d.count) === 0 ? "var(--surface-2)" : `color-mix(in oklab, ${color} ${[0, 30, 55, 78, 100][level(d.count)]}%, var(--surface))`,
@@ -299,7 +299,7 @@ export function CalendarHeatmap({
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between gap-3 text-[12px] text-ink-3">
-        <span className="min-h-4">{hover ? `${fmt(hover.date)}: ${format(hover.count)}` : "Hover a day for details"}</span>
+        <span className="min-h-4">{hover ? `${fmt(hover.date)}: ${format(hover.count)}` : "Hover or tap a day for details"}</span>
         <span className="flex items-center gap-1">
           Less
           {[0, 1, 2, 3, 4].map((l) => (
@@ -359,37 +359,66 @@ export function StageFlow({ stages, groups }: { stages: { label: string; count: 
   const [ref, seen] = useSeen<HTMLDivElement>();
   const max = Math.max(1, ...stages.map((s) => s.count));
   return (
-    <div ref={ref} className="overflow-x-auto">
-      <div className="min-w-[620px]">
-        <div className="flex items-end gap-1.5" style={{ height: 120 }}>
-          {stages.map((s, i) => (
-            <a key={s.label} href={s.href} title={`${s.label}: ${s.count}`} className="group flex h-full flex-1 flex-col items-center justify-end">
-              <span className="mb-1 text-[13px] font-semibold tabular-nums">{s.count}</span>
-              <span
-                className="w-full max-w-9 rounded-t-[7px] rounded-b-[2px] transition-opacity group-hover:opacity-80"
-                style={{
-                  background: s.count ? `linear-gradient(180deg, ${s.color}, color-mix(in oklab, ${s.color} 60%, var(--surface)))` : "var(--surface-2)",
-                  height: seen ? `${Math.max(s.count ? 8 : 3, (s.count / max) * 80)}px` : "0px",
-                  transition: `height 800ms ${EASE} ${i * 55}ms`,
-                }}
-              />
+    <div ref={ref}>
+      {/* Phones: one row per stage, the label beside its bar, so every stage reads without scrolling. */}
+      <ul className="space-y-0.5 sm:hidden">
+        {stages.map((s, i) => (
+          <li key={s.label}>
+            <a href={s.href} className="grid grid-cols-[7rem_minmax(0,1fr)_2rem] items-center gap-2.5 py-1 text-[12.5px]">
+              <span className="leading-tight text-ink-2">{s.label}</span>
+              <span className="h-2.5 rounded-full bg-surface-2">
+                <span
+                  className="block h-full rounded-full"
+                  style={{ background: s.color, width: seen ? `${s.count ? Math.max(4, (s.count / max) * 100) : 0}%` : "0%", transition: `width 800ms ${EASE} ${i * 45}ms` }}
+                />
+              </span>
+              <span className="text-right font-semibold tabular-nums">{s.count}</span>
             </a>
-          ))}
-        </div>
-        <div className="flex gap-1.5 border-t border-line pt-1.5">
-          {stages.map((s) => (
-            <span key={s.label} className="line-clamp-2 flex-1 text-center text-[10.5px] leading-tight text-ink-3">
-              {s.label}
-            </span>
-          ))}
-        </div>
-        <div className="mt-2 flex gap-1.5">
+          </li>
+        ))}
+      </ul>
+      {groups.length > 1 && (
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2 sm:hidden">
           {groups.map((g) => (
-            <span key={g.label} style={{ flex: g.span }} className="flex items-center justify-center gap-1.5 rounded-md bg-surface-2 py-1 text-center text-[11px] font-medium text-ink-2">
+            <li key={g.label} className="flex items-center gap-1.5">
               <span aria-hidden className="size-2 rounded-[2px]" style={{ background: g.color }} />
               {g.label}
-            </span>
+            </li>
           ))}
+        </ul>
+      )}
+      <div className="hidden overflow-x-auto sm:block">
+        <div className="min-w-[620px]">
+          <div className="flex items-end gap-1.5" style={{ height: 120 }}>
+            {stages.map((s, i) => (
+              <a key={s.label} href={s.href} title={`${s.label}: ${s.count}`} className="group flex h-full flex-1 flex-col items-center justify-end">
+                <span className="mb-1 text-[13px] font-semibold tabular-nums">{s.count}</span>
+                <span
+                  className="w-full max-w-9 rounded-t-[7px] rounded-b-[2px] transition-opacity group-hover:opacity-80"
+                  style={{
+                    background: s.count ? `linear-gradient(180deg, ${s.color}, color-mix(in oklab, ${s.color} 60%, var(--surface)))` : "var(--surface-2)",
+                    height: seen ? `${Math.max(s.count ? 8 : 3, (s.count / max) * 80)}px` : "0px",
+                    transition: `height 800ms ${EASE} ${i * 55}ms`,
+                  }}
+                />
+              </a>
+            ))}
+          </div>
+          <div className="flex gap-1.5 border-t border-line pt-1.5">
+            {stages.map((s) => (
+              <span key={s.label} className="line-clamp-2 flex-1 text-center text-[10.5px] leading-tight text-ink-3">
+                {s.label}
+              </span>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            {groups.map((g) => (
+              <span key={g.label} style={{ flex: g.span }} className="flex items-center justify-center gap-1.5 rounded-md bg-surface-2 py-1 text-center text-[11px] font-medium text-ink-2">
+                <span aria-hidden className="size-2 rounded-[2px]" style={{ background: g.color }} />
+                {g.label}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -434,7 +463,7 @@ export function MirrorColumns({
             key={p.title}
             className="relative flex h-full min-w-0 flex-1 flex-col"
             onPointerEnter={() => setHover(i)}
-            onPointerLeave={() => setHover(null)}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
           >
             <div className="flex flex-1 items-end justify-center">
               <span
@@ -468,7 +497,7 @@ export function MirrorColumns({
             <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: downColor }} /> {downLabel} (below)
           </span>
         </div>
-        <span className="text-ink-3">{h ? `${h.title}: ${format(h.up)} in, ${format(h.down)} out` : "Hover a day for details"}</span>
+        <span className="text-ink-3">{h ? `${h.title}: ${format(h.up)} in, ${format(h.down)} out` : "Hover or tap a day for details"}</span>
       </div>
     </div>
   );
@@ -578,7 +607,7 @@ export function DailyBars({
         )}
         <div className="absolute inset-0 flex items-end gap-[3px]">
           {days.map((d, i) => (
-            <div key={d.label + i} className="relative flex h-full flex-1 items-end justify-center" onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+            <div key={d.label + i} className="relative flex h-full flex-1 items-end justify-center" onPointerEnter={() => setHover(i)} onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
               {d.value > 0 ? (
                 <div
                   className="w-full max-w-4 rounded-t-[5px] rounded-b-[2px]"
