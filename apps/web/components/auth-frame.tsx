@@ -55,17 +55,17 @@ export function AuthFrame({ scope, title, subtitle, children }: Props) {
       <main className="flex flex-col items-center px-4 py-10 sm:px-8">
         <div className="flex w-full flex-1 items-center justify-center">
           <div className="animate-rise w-full max-w-sm">
-            <div className="mb-10 lg:hidden">
+            <div className="mb-10 flex flex-col items-center lg:hidden">
               <div className="h-28 w-28">
                 <ParticleLogo count={3500} fit={0.9} interactive={false} />
               </div>
-              <div className="mt-4">
+              <div className="mt-4 flex justify-center">
                 <Wordmark height={14} />
               </div>
               <p className="mt-1.5 text-[10.5px] font-medium tracking-[0.14em] text-ink-3 uppercase">{area}</p>
             </div>
-            <h1 className="font-display text-[34px] leading-tight tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-2 text-sm text-ink-2">{subtitle}</p>}
+            <h1 className="text-center font-display text-[34px] leading-tight tracking-tight lg:text-left">{title}</h1>
+            {subtitle && <p className="mt-2 text-center text-sm text-ink-2 lg:text-left">{subtitle}</p>}
             <div className="mt-8">{children}</div>
           </div>
         </div>
