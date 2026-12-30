@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Copy, PackageSearch, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Copy, Eye, EyeOff, PackageSearch, Plus, Trash2, X } from "lucide-react";
 import {
   defaultHingePosition,
   deliveryDays,
@@ -35,7 +36,7 @@ import {
 } from "@vawe/shared";
 import { api, ApiFailure, newTicket } from "@/lib/client-api";
 import { todayIST } from "@/lib/dates";
-import { money, moneyExact, number } from "@/lib/format";
+import { moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
 import { useUnsavedWarning } from "../unsaved-warning";
 import { LeaveDialog, NotKept } from "../drafts";
@@ -130,6 +131,8 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
 type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
 /** Edits `order`, or creates one: `kept` is then where the unsaved form is kept, with what it holds so far. */
+const LIVE_KEY = "vawe-live-preview";
+
 export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail; kept?: KeptDraft<OrderDraft> }) {
   const draft = kept?.draft;
   const router = useRouter();
@@ -160,6 +163,15 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
   const oldMeasurer = order && !order.measuredByType ? order.measuredBy : null;
   const oldSiteVisit = order && !order.measuredByType ? order.siteVisitDate : null;
   const [urgent, setUrgent] = useState(order?.urgent ?? draft?.urgent ?? false);
+  // The items' live views, shown or hidden together. Remembered on this device.
+  const [live, setLive] = useState(true);
+  useEffect(() => {
+    try {
+      setLive(localStorage.getItem(LIVE_KEY) !== "0");
+    } catch {
+      /* storage blocked: start with them shown */
+    }
+  }, []);
   // Item keys (and the field ids built from them) must match between the server render and the
   // browser, so the first ones are their positions; later ones come from a per-form counter.
   const nextKey = useRef(Math.max(1000, ...[...(draft?.items ?? []), ...(draft?.categories ?? [])].map((x) => Number(x.key) + 1)));
@@ -313,6 +325,21 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
   }
 
   /** A new item like the last one, or of the category that has none yet. */
+  function showLive(on: boolean) {
+    // Live views above the screen come and go too: keep the item being worked on where it is.
+    const cards = [...document.querySelectorAll<HTMLElement>(".order-item")];
+    const near = cards.find((c) => c.getBoundingClientRect().bottom > 120) ?? cards.at(-1);
+    const top = near?.getBoundingClientRect().top ?? 0;
+    flushSync(() => setLive(on));
+    if (near) window.scrollBy({ top: near.getBoundingClientRect().top - top, behavior: "instant" });
+    if (on) (near?.querySelector("[aria-label='Live view']") ?? document.querySelector("[aria-label='Live view']"))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    try {
+      localStorage.setItem(LIVE_KEY, on ? "1" : "0");
+    } catch {
+      /* not remembered, still works */
+    }
+  }
+
   function addItem() {
     const key = newKey();
     const last = items[items.length - 1];
@@ -679,7 +706,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           const hinges = hingesOf(it);
           const hingeSide = it.handlePosition.toLowerCase();
           return (
-            <Card key={it.key} className={cx("animate-rise p-4 sm:p-5", err && "border-bad")}>
+            <Card key={it.key} className={cx("order-item animate-rise p-4 sm:p-5", err && "border-bad")}>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold">
                   Item {index + 1}
@@ -790,8 +817,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                     </Field>
                     {estimate?.itemAmounts[index] !== undefined && (
                       <div className="flex flex-col justify-end pb-2 text-right">
-                        <p className="text-[12px] text-ink-3">{number(estimate.itemSqft[index] ?? 0, 1)} sq ft</p>
-                        <p className="font-semibold tabular-nums">{money(estimate.itemAmounts[index])}</p>
+                        <p className="text-[12px] text-ink-3">{number(estimate.itemSqft[index] ?? 0, 2)} sq ft</p>
+                        <p className="font-semibold tabular-nums">{moneyExact(estimate.itemAmounts[index])}</p>
                       </div>
                     )}
                   </div>
@@ -909,8 +936,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                   )}
                 </div>
               </fieldset>
-              {w > 0 && h > 0 && ot && it.glassType && (
-                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition, hingePoints: hinges.points }} />
+              {live && w > 0 && h > 0 && ot && it.glassType && (
+                <ShutterLive onHide={() => showLive(false)} item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition, hingePoints: hinges.points }} />
               )}
             </Card>
           );
@@ -932,10 +959,16 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
             <textarea id="notes" rows={3} value={details.notes} onChange={(e) => setD("notes", e.target.value)} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-[15px] focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none" />
           </Field>
         </Card>
+
+        {/* One column: the switch floats at the bottom of the screen. Wide screens have it under the estimate. */}
+        <div className="pointer-events-none sticky bottom-4 z-20 flex justify-end lg:hidden">
+          <LiveSwitch on={live} onChange={showLive} className="pointer-events-auto flex rounded-full pr-2.5 pl-3.5 shadow-lg" />
+        </div>
       </div>
 
-      <aside className="lg:sticky lg:top-20">
-        <Card className="p-5">
+      {/* Never taller than the screen: a long breakdown scrolls, the total, Save and the switch stay in view. */}
+      <aside className="lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col">
+        <Card className="flex min-h-0 flex-col p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Estimate</h2>
             {estimating && <span className="text-[12px] text-ink-3">Updating…</span>}
@@ -945,23 +978,30 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           ) : !estimate || estimate.groups.length === 0 ? (
             <p className="mt-3 text-sm text-ink-3">Choose the glass and fill in an item's size to see the price.</p>
           ) : (
-            <div className={cx("mt-4 space-y-3 transition-opacity", estimating && "opacity-60")}>
-              {estimate.groups.map((g) => (
-                <div key={g.key} className="text-[13px]">
-                  <p className="font-medium">
-                    {[g.frameType, g.glassType].filter(Boolean).join(" · ")}
-                  </p>
-                  {g.lines.map((l) => (
-                    <p key={l.label} className="flex justify-between gap-2 text-ink-2">
-                      <span className="min-w-0 truncate">
-                        {l.label}: {number(l.quantity, 2)} {l.unit} × ₹{l.rate}
-                      </span>
-                      <span className="shrink-0 tabular-nums">{money(l.amount)}</span>
+            <div className={cx("mt-3 flex min-h-0 flex-col gap-3 transition-opacity", estimating && "opacity-60")}>
+              <ul aria-label="Price breakdown" tabIndex={0} className="min-h-24 space-y-3 tabular-nums lg:-mr-3 lg:overflow-y-auto lg:pr-3">
+                {estimate.groups.map((g) => (
+                  <li key={g.key} className="text-[12.5px]">
+                    <p className="flex flex-wrap justify-between gap-x-3 text-[13px] font-semibold">
+                      <span>{[g.frameType, g.glassType].filter(Boolean).join(" · ")}</span>
+                      <span className="ml-auto">{moneyExact(g.amount)}</span>
                     </p>
-                  ))}
-                </div>
-              ))}
-              <dl className="space-y-1 border-t border-line pt-3 text-sm tabular-nums">
+                    <p className="text-[12px] text-ink-3">
+                      {[`${g.shutters} ${g.shutters === 1 ? "shutter" : "shutters"}`, `${number(g.sqft, 2)} sq ft`, g.handleType].filter(Boolean).join(" · ")}
+                    </p>
+                    {/* The sum wraps when it's long: nothing is ever cut off. */}
+                    {g.lines.map((l) => (
+                      <p key={l.label} className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-ink-2">
+                        <span>
+                          {lineName(l)}: <span className="whitespace-nowrap">{number(l.quantity, 2)} {l.unit} × ₹{number(l.rate, 2)}</span>
+                        </span>
+                        <span className="ml-auto text-ink">{moneyExact(l.amount)}</span>
+                      </p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              <dl className="shrink-0 space-y-1 border-t border-line pt-3 text-sm tabular-nums">
                 <Row label="Subtotal" value={moneyExact(estimate.subtotal)} />
                 {estimate.discountAmount > 0 && <Row label={`Discount ${estimate.discountPercent}%`} value={`− ${moneyExact(estimate.discountAmount)}`} />}
                 <Row label={`GST ${estimate.gstPercent}%`} value={moneyExact(estimate.gstAmount)} />
@@ -977,11 +1017,14 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
               ))}
             </div>
           )}
-          <Button type="submit" className="mt-5 w-full" size="lg" loading={busy} disabled={!vendorId || !details.source}>
+          <Button type="submit" className="mt-4 w-full shrink-0" size="lg" loading={busy} disabled={!vendorId || !details.source}>
             {order ? "Save changes" : "Create order"}
           </Button>
-          <p className="mt-2 text-center text-[12px] text-ink-3">1 sq ft is added per group of matching items, as in the workbook. Sliding sections are priced at the main glass / insert.</p>
+          <p className="mt-2 text-center text-[12px] text-ink-3">
+            1 sq ft is added per group of matching items.{estimate?.groups.some((g) => g.family === "sliding") && " Sliding sections are priced at the main glass / insert."}
+          </p>
         </Card>
+        <LiveSwitch on={live} onChange={showLive} className="mt-3 hidden w-full shrink-0 justify-between rounded-xl px-4 lg:flex" />
       </aside>
 
       <Dialog
@@ -1040,6 +1083,28 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
         </div>
       </Dialog>
     </form>
+  );
+}
+
+/** A price line's short name: the group's heading already says which frame and glass. */
+const lineName = (l: Estimate["groups"][number]["lines"][number]) => (l.unit === "r ft" ? "Profile" : l.unit === "shutters" ? "Making charge" : l.label.startsWith("Glass") ? "Glass" : "Shutter");
+
+function LiveSwitch({ on, onChange, className }: { on: boolean; onChange: (on: boolean) => void; className: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={cx("h-10 items-center gap-2 border border-line bg-surface text-[13px] font-medium hover:bg-surface-2", className)}
+    >
+      <span className="flex items-center gap-2">
+        {on ? <Eye size={16} /> : <EyeOff size={16} className="text-ink-3" />} Live preview
+      </span>
+      <span aria-hidden className={cx("inline-flex h-5 w-9 items-center rounded-full transition-colors", on ? "bg-solid" : "bg-ink-3/40")}>
+        <span className={cx("size-4 rounded-full bg-surface shadow transition-transform", on ? "translate-x-4.5" : "translate-x-0.5")} />
+      </span>
+    </button>
   );
 }
 
