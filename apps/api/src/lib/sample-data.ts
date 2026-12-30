@@ -4,6 +4,7 @@ import {
   counters,
   expenses,
   inventoryVariants,
+  orderDrafts,
   orderEvents,
   orderFiles,
   orderReturns,
@@ -384,6 +385,7 @@ export function removeAllData(db: Db): Promise<void> {
       await tx.delete(expenses);
       await tx.delete(orders);
       await tx.delete(orderFiles);
+      await tx.delete(orderDrafts);
       await tx.delete(vendorFollowups);
       await tx.delete(vendors).where(eq(vendors.isWalkIn, false));
       await tx.delete(sampleRows);

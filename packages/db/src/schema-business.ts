@@ -16,6 +16,7 @@ import {
   PAYMENT_TERMS,
   PRICING_MODELS,
   type Estimate,
+  type OrderDraft,
   type Rates,
 } from "@vawe/shared";
 import { users } from "./schema";
@@ -455,6 +456,17 @@ export const stockMovements = pgTable(
   },
   (t) => [index("movements_variant_idx").on(t.variantId, t.createdAt), index("movements_date_idx").on(t.movedOn)],
 );
+
+// ---------- Unsaved orders ----------
+
+// The new-order form as each person left it, until they save it or start over. One per person.
+export const orderDrafts = pgTable("order_drafts", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  draft: jsonb("draft").$type<OrderDraft>().notNull(),
+  updatedAt: updatedAt(),
+});
 
 // ---------- Sample data ----------
 

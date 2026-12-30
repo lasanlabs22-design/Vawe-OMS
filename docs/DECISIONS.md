@@ -28,6 +28,8 @@ The OMS was built before every question to the client was answered. Where an ans
 | Order code | `VW-YYMM-0001`, numbered per month |
 | City (client request, Dec 2026) | A dropdown in place of the free-text Location, still optional: Bangalore, Chennai, Tirupati, Hyderabad, Mumbai, Delhi. Older orders keep the location typed on them until a city is picked |
 | Category (client request, Dec 2026) | In Order details: an order type and the glass it uses, one or more, chosen from a dropdown. An order can have several. Items choose only from these. Saving is refused when a category has no glass, a category has no item, an item has no glass chosen, or a category's glass isn't used by any item. "No Glass" counts as a choice (user's choice). Nothing extra is stored: the categories are worked out from the items when an order is opened |
+| Unsaved new order (client request, Dec 2026) | Kept on the person's own account as they fill it in, one per person, so it's there after a refresh or on another device and nobody else sees it. Saving the order or "Start over" clears it. Changes to an existing order aren't kept: the browser warns before leaving, as before |
+| Deleting a category | Deletes its items too, asking first if sizes or pictures were entered. An order always has at least one |
 | Item quantity | "No. of shutters" |
 | Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
 | Order value in reports | Before GST, cancelled orders excluded |

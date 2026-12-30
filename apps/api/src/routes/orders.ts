@@ -1,7 +1,8 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { expenses, getDb, orderEvents, orderFiles, orderItems, orderReturns, orders, payments, users, vendors, type Db } from "@vawe/db";
+import { expenses, getDb, orderDrafts, orderEvents, orderFiles, orderItems, orderReturns, orders, payments, users, vendors, type Db } from "@vawe/db";
 import {
   cancelSchema,
   defaultHingePosition,
@@ -15,6 +16,7 @@ import {
   materialUsage,
   measureEdges,
   noteSchema,
+  orderDraftBodySchema,
   ORDER_CITIES,
   ORDER_STAGES,
   orderSchema,
@@ -746,6 +748,30 @@ function checkCity(city: string | null | undefined, current: string | null = nul
   if (city && city !== current && !ORDER_CITIES.some((c) => c === city)) fail(400, "Choose a city from the list", { field: "location" });
 }
 
+/** The signed-in person's own unsaved order. Pictures cleaned up since are left out. */
+orderRoutes.get("/order-draft", edit, async (c) => {
+  const db = await getDb();
+  const [row] = await db.select({ draft: orderDrafts.draft }).from(orderDrafts).where(eq(orderDrafts.userId, c.get("user").id)).limit(1);
+  if (!row) return c.json({ draft: null });
+  const files = ["measurementFileId", "designFileId", "glassFileId"];
+  const ids = row.draft.items.flatMap((i) => files.map((f) => i[f])).filter((v) => z.uuid().safeParse(v).success) as string[];
+  const found = ids.length ? await db.select({ id: orderFiles.id }).from(orderFiles).where(inArray(orderFiles.id, ids)) : [];
+  const left = new Set<unknown>(found.map((f) => f.id));
+  const items = row.draft.items.map((i) => ({ ...i, ...Object.fromEntries(files.map((f) => [f, left.has(i[f]) ? i[f] : null])) }));
+  return c.json({ draft: { ...row.draft, items } });
+});
+
+orderRoutes.put("/order-draft", edit, async (c) => {
+  const { draft } = await readBody(c, orderDraftBodySchema);
+  const db = await getDb();
+  const userId = c.get("user").id;
+  if (!draft) await dropDraft(db, userId);
+  else await db.insert(orderDrafts).values({ userId, draft }).onConflictDoUpdate({ target: orderDrafts.userId, set: { draft, updatedAt: new Date() } });
+  return c.json({ ok: true });
+});
+
+const dropDraft = (db: Db, userId: string) => db.delete(orderDrafts).where(eq(orderDrafts.userId, userId));
+
 type Measured = { measuredByType?: MeasurerType | null; measuredBy?: string | null; siteVisitDate?: string | null };
 
 /**
@@ -778,9 +804,14 @@ orderRoutes.post("/orders", edit, async (c) => {
   const db = await getDb();
   // Before the file checks: a save sent again finds its pictures already attached to the saved order.
   const ticket = ticketParam(c);
+  // The new-order form sends ?draft=1: its kept copy goes once the order is saved.
+  const fromDraft = c.req.query("draft") === "1";
   if (ticket) {
     const done = await loadOrderDetail(db, ticket);
-    if (done) return c.json(done);
+    if (done) {
+      if (fromDraft) await dropDraft(db, me.id);
+      return c.json(done);
+    }
   }
   const items = resolveItems(await loadCatalog(), input.items, new Set());
   const fileIds = await checkFiles(db, null, items);
@@ -813,6 +844,7 @@ orderRoutes.post("/orders", edit, async (c) => {
       .returning({ id: orders.id });
     await writeItems(t, order!.id, items, est);
     await attachFiles(t, order!.id, fileIds);
+    if (fromDraft) await dropDraft(t, me.id);
     await t.insert(orderEvents).values({ orderId: order!.id, kind: "created", toStage: "design", userId: me.id });
     // Procurement is told about glass to be bought in, in the order's history and on the Overview.
     const toBuy = items.filter((i) => i.glassProcurement);
