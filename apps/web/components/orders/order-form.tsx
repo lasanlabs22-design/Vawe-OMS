@@ -34,7 +34,7 @@ import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
 import { useUnsavedWarning } from "../unsaved-warning";
-import { useOrderDraft } from "./order-draft";
+import { useKeptDraft } from "../kept-draft";
 import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
@@ -200,7 +200,8 @@ export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: 
   // A new order is created once, however many times Save is pressed after a dropped connection.
   const ticket = useRef(newTicket());
   const [ask, setAsk] = useState<Ask | null>(null);
-  const { failed: notKept, settled } = useOrderDraft({ vendorId, details: { ...details, orderDate: details.orderDate === todayIST() ? "" : details.orderDate }, urgent, categories, items }, !order, busy);
+  const unsaved = { vendorId, details: { ...details, orderDate: details.orderDate === todayIST() ? "" : details.orderDate }, urgent, categories, items };
+  const { failed: notKept, settled } = useKeptDraft(unsaved, (options) => api("PUT", "/v1/order-draft", { draft: unsaved }, options), !order, busy);
   // A new order is kept as it's filled in, so leaving only needs a warning when that isn't working.
   useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy || (!order && !notKept));
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.

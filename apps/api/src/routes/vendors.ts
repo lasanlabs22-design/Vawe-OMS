@@ -1,16 +1,19 @@
 import { Hono, type Context } from "hono";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
-import { getDb, users, vendorFollowups, vendors, type Db, type Vendor } from "@vawe/db";
+import { z } from "zod";
+import { getDb, users, vendorDrafts, vendorFollowups, vendors, type Db, type Vendor } from "@vawe/db";
 import {
   checkGstin,
   followupSchema,
   followupUpdateSchema,
   settingsAccess,
+  vendorDraftSchema,
   vendorSchema,
   type Followup,
   type OrderListItem,
   type VendorDetail,
+  type VendorDraft,
   type VendorListItem,
 } from "@vawe/shared";
 import { nextVendorCode } from "../lib/counters";
@@ -178,11 +181,57 @@ vendorRoutes.post("/vendors", edit, async (c) => {
     .limit(1);
   if (dupe.length) fail(409, "A vendor with this name already exists", { field: "firmName" });
   if (input.gstin) await warnSameGstin(c, db, input.gstin);
-  const [row] = await db
-    .insert(vendors)
-    .values({ ...input, gstin: input.gstin?.toUpperCase() ?? null, rates: input.rates ?? {}, code: await nextVendorCode(db), createdBy: me.id, isActive: input.isActive ?? true })
-    .returning();
+  const code = await nextVendorCode(db);
+  const draftId = c.req.query("draft");
+  const row = await db.transaction(async (tx) => {
+    const [saved] = await tx
+      .insert(vendors)
+      .values({ ...input, gstin: input.gstin?.toUpperCase() ?? null, rates: input.rates ?? {}, code, createdBy: me.id, isActive: input.isActive ?? true })
+      .returning();
+    if (z.uuid().safeParse(draftId).success) await tx.delete(vendorDrafts).where(ownDraft(draftId!, me.id));
+    return saved;
+  });
   return c.json(row, 201);
+});
+
+/** Add-vendor forms left half-filled. Each person sees and changes only their own. */
+const ownDraft = (id: string, userId: string) => and(eq(vendorDrafts.id, id), eq(vendorDrafts.userId, userId));
+const draftRow = (d: typeof vendorDrafts.$inferSelect): VendorDraft => ({ id: d.id, draft: d.draft, updatedAt: d.updatedAt.toISOString() });
+
+vendorRoutes.get("/vendor-drafts", edit, async (c) => {
+  const db = await getDb();
+  const rows = await db.select().from(vendorDrafts).where(eq(vendorDrafts.userId, c.get("user").id)).orderBy(desc(vendorDrafts.updatedAt));
+  return c.json(rows.map(draftRow));
+});
+
+vendorRoutes.get("/vendor-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  const db = await getDb();
+  const [row] = await db.select().from(vendorDrafts).where(ownDraft(id, c.get("user").id)).limit(1);
+  if (!row) fail(404, "Draft not found");
+  return c.json(draftRow(row));
+});
+
+/** The form makes the id, so it can keep its first change without waiting for an answer. */
+vendorRoutes.put("/vendor-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  const draft = await readBody(c, vendorDraftSchema);
+  const userId = c.get("user").id;
+  const db = await getDb();
+  const [row] = await db
+    .insert(vendorDrafts)
+    .values({ id, userId, draft })
+    .onConflictDoUpdate({ target: vendorDrafts.id, set: { draft, updatedAt: new Date() }, setWhere: eq(vendorDrafts.userId, userId) })
+    .returning({ id: vendorDrafts.id });
+  if (!row) fail(404, "Draft not found");
+  return c.json({ ok: true });
+});
+
+vendorRoutes.delete("/vendor-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  const db = await getDb();
+  await db.delete(vendorDrafts).where(ownDraft(id, c.get("user").id));
+  return c.json({ ok: true });
 });
 
 vendorRoutes.get("/vendors/:id", view, async (c) => {

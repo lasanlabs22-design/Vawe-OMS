@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { canEdit, canView, PAYMENT_TERM_LABELS, type Followup, type VendorListItem } from "@vawe/shared";
+import { canEdit, canView, PAYMENT_TERM_LABELS, type Followup, type VendorDraft, type VendorListItem } from "@vawe/shared";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { PendingFrame, Tabs, UrlStateProvider } from "@/components/url-state";
 import { HealthBadge } from "@/components/vendors/vendor-bits";
 import { AddFollowupButton, FollowupList } from "@/components/vendors/followups";
+import { VendorDrafts } from "@/components/vendors/vendor-drafts";
 import { VendorSearch } from "@/components/vendors/vendor-search";
 import { VendorsOverview } from "@/components/vendors/vendors-overview";
 import { money, phone } from "@/lib/format";
@@ -28,14 +29,18 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
   if (!canView(me, "vendor")) return <NoAccess module="vendor" />;
   const editable = canEdit(me, "vendor");
   const sp = await searchParams;
-  const tab = TABS.some((t) => t.value === sp.tab) ? sp.tab! : "overview";
 
-  const [vendors, followups, people] = await Promise.all([
+  const [vendors, followups, people, kept] = await Promise.all([
     apiGet<VendorListItem[]>("/v1/vendors"),
     apiGet<Followup[]>("/v1/followups?status=open"),
     apiGet<{ id: string; name: string }[]>("/v1/assignees"),
+    editable ? apiGet<VendorDraft[]>("/v1/vendor-drafts") : null,
   ]);
   if (!vendors.ok) return <LoadError message={vendors.error.error} />;
+
+  const drafts = kept?.ok ? kept.data : [];
+  const tabs = editable ? [...TABS, { value: "drafts", label: drafts.length ? `Drafts (${drafts.length})` : "Drafts" }] : TABS;
+  const tab = tabs.some((t) => t.value === sp.tab) ? sp.tab! : "overview";
 
   const all = vendors.data.filter((v) => !v.isWalkIn || v.stats.orders > 0);
   const q = sp.q?.trim().toLowerCase();
@@ -54,7 +59,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
         )}
       </PageHeader>
 
-      <Tabs tabs={TABS} value={tab} />
+      <Tabs tabs={tabs} value={tab} />
 
       <PendingFrame>
         {tab === "overview" && <VendorsOverview vendors={all} followups={open} widgets={me.widgets.vendors} />}
@@ -109,6 +114,8 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
             <FollowupList items={open} canEdit={editable} showVendor />
           </Card>
         )}
+
+        {tab === "drafts" && (kept && !kept.ok ? <LoadError message={kept.error.error} /> : <VendorDrafts drafts={drafts} />)}
       </PendingFrame>
     </UrlStateProvider>
   );
