@@ -26,6 +26,7 @@ import {
   type Estimate,
   type MeasurerType,
   type OrderDetail,
+  type OrderDraft,
   type OrderSource,
 } from "@vawe/shared";
 import { api, ApiFailure, newTicket } from "@/lib/client-api";
@@ -33,6 +34,7 @@ import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
 import { useUnsavedWarning } from "../unsaved-warning";
+import { useOrderDraft } from "./order-draft";
 import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
@@ -116,10 +118,10 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
 /** What the size dialog or the glass dialog is asking about. */
 type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
-export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail }) {
+export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail; draft?: OrderDraft }) {
   const router = useRouter();
   const walkIn = vendors.find((v) => v.isWalkIn);
-  const [vendorId, setVendorId] = useState(order?.vendorId ?? "");
+  const [vendorId, setVendorId] = useState(order?.vendorId ?? vendors.find((v) => v.id === draft?.vendorId)?.id ?? "");
   const [details, setDetails] = useState({
     customerName: order?.customerName ?? "",
     customerPhone: order?.customerPhone ?? "",
@@ -135,16 +137,19 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
     orderDate: order?.orderDate ?? todayIST(),
     expectedDelivery: order?.expectedDelivery ?? "",
     notes: order?.notes ?? "",
+    ...draft?.details,
+    // A draft left on its first day is dated the day it's picked up again.
+    ...(draft && !draft.details.orderDate ? { orderDate: todayIST() } : {}),
   });
   // The team member's name is typed when they aren't in the OMS.
-  const [typeMeasurer, setTypeMeasurer] = useState(order?.measuredByType === "vawe" && !staff.includes(order.measuredBy ?? ""));
+  const [typeMeasurer, setTypeMeasurer] = useState(details.measuredByType === "vawe" && !!details.measuredBy && !staff.includes(details.measuredBy));
   // The name and site visit on an order saved before vendor / Vawe team was asked.
   const oldMeasurer = order && !order.measuredByType ? order.measuredBy : null;
   const oldSiteVisit = order && !order.measuredByType ? order.siteVisitDate : null;
-  const [urgent, setUrgent] = useState(order?.urgent ?? false);
+  const [urgent, setUrgent] = useState(order?.urgent ?? draft?.urgent ?? false);
   // Item keys (and the field ids built from them) must match between the server render and the
   // browser, so the first ones are their positions; later ones come from a per-form counter.
-  const nextKey = useRef(1000);
+  const nextKey = useRef(Math.max(1000, ...[...(draft?.items ?? []), ...(draft?.categories ?? [])].map((x) => Number(x.key) + 1)));
   const newKey = () => nextKey.current++;
   const [items, setItems] = useState<ItemDraft[]>(() =>
     order
@@ -177,10 +182,12 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
           designFileId: i.designFileId,
           glassFileId: i.glassFileId,
         }))
-      : [blankItem(catalog, 1)],
+      : draft
+        ? draft.items.map((i) => blankItem(catalog, Number(i.key), i as Partial<ItemDraft>))
+        : [blankItem(catalog, 1)],
   );
   const [categories, setCategories] = useState<Category[]>(() =>
-    [...new Set(items.map((i) => i.orderType))].map((orderType, n) => ({
+    draft?.categories ?? [...new Set(items.map((i) => i.orderType))].map((orderType, n) => ({
       key: n + 1,
       orderType,
       glass: [...new Set(items.filter((i) => i.orderType === orderType).flatMap((i) => [i.glassType, ...i.sections]))].filter(Boolean),
@@ -193,7 +200,9 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
   // A new order is created once, however many times Save is pressed after a dropped connection.
   const ticket = useRef(newTicket());
   const [ask, setAsk] = useState<Ask | null>(null);
-  useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy);
+  const { failed: notKept, settled } = useOrderDraft({ vendorId, details: { ...details, orderDate: details.orderDate === todayIST() ? "" : details.orderDate }, urgent, categories, items }, !order, busy);
+  // A new order is kept as it's filled in, so leaving only needs a warning when that isn't working.
+  useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy || (!order && !notKept));
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
   const glassAsked = useRef(new Set<string>());
   const lockedItems = !!order && !["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"].includes(order.stage);
@@ -249,6 +258,35 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
   function changeCategory(c: Category, orderType: string) {
     setCategories((l) => l.map((x) => (x.key === c.key ? { ...x, orderType } : x)));
     for (const it of items) if (it.orderType === c.orderType) updateItem(it.key, { orderType });
+  }
+
+  /** Deletes a category with its items, asking first if anything was entered on them. */
+  function deleteCategory(c: Category) {
+    const own = items.filter((i) => i.orderType === c.orderType);
+    const filled = own.some((i) => i.widthMm || i.heightMm || i.measurementFileId || i.designFileId || i.glassFileId);
+    if (filled && !window.confirm(`Delete ${c.orderType} and its ${own.length === 1 ? "item" : `${own.length} items`}?`)) return;
+    const rest = categories.filter((x) => x.key !== c.key);
+    setCategories(rest);
+    setItems((l) => l.filter((i) => i.orderType !== c.orderType));
+    if (own.length === items.length) {
+      const item = blankItem(catalog, newKey());
+      setItems([item]);
+      updateItem(item.key, { orderType: rest[0]!.orderType, ...fitGlass(item, rest[0]!.glass) });
+    }
+    setError(null);
+  }
+
+  async function startOver() {
+    if (!window.confirm("Clear everything entered on this order?")) return;
+    setBusy(true);
+    try {
+      await settled();
+      await api("PUT", "/v1/order-draft", { draft: null });
+      window.location.reload();
+    } catch (err) {
+      setError({ message: err instanceof ApiFailure ? err.message : "Couldn't clear the order" });
+      setBusy(false);
+    }
   }
 
   /** A new item like the last one, or of the category that has none yet. */
@@ -337,8 +375,9 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
     setBusy(true);
     setError(null);
     try {
+      await settled();
       const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
-      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}`, body);
+      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}&draft=1`, body);
       router.push(`/orders/${saved.id}`);
       router.refresh();
     } catch (err) {
@@ -364,6 +403,15 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
     <form onSubmit={submit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
       <div className="min-w-0 space-y-5">
         {error && !/^(items|category)\./.test(error.field ?? "") && <Alert>{error.message}</Alert>}
+
+        {draft && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-3 text-sm">
+            <p className="min-w-0 text-ink-2">This is your order from earlier. It's kept for you until you save it.</p>
+            <Button type="button" variant="secondary" onClick={startOver} disabled={busy}>
+              Start over
+            </Button>
+          </div>
+        )}
 
         <Card className="p-5 sm:p-6">
           <h2 className="font-semibold">Order details</h2>
@@ -495,38 +543,39 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
             <div className="mt-4 space-y-4">
               {categories.map((c, n) => {
                 const err = fieldError(`category.${c.key}`);
-                const used = items.some((i) => i.orderType === c.orderType);
                 return (
                   <div key={c.key} className={cx("rounded-xl border p-4", err ? "border-bad" : "border-line")}>
-                    <div className="flex items-end gap-2">
-                      <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
-                        <Field label="Order type" htmlFor={`cat-${c.key}`}>
-                          <Select id={`cat-${c.key}`} value={c.orderType} onChange={(e) => changeCategory(c, e.target.value)}>
-                            {catalog.orderTypes
-                              .filter((o) => o.name === c.orderType || freeTypes.includes(o))
-                              .map((o) => (
-                                <option key={o.id}>{o.name}</option>
-                              ))}
-                          </Select>
-                        </Field>
-                        <Field label="Glass used" htmlFor={`cat-glass-${c.key}`}>
-                          {/* Each choice becomes a tag below, so the list goes back to its prompt. */}
-                          <Select id={`cat-glass-${c.key}`} value="" onChange={(e) => toggleGlass(c, e.target.value)}>
-                            <option value="">{c.glass.length ? "Add another glass…" : "Choose…"}</option>
-                            {catalog.glassTypes
-                              .filter((g) => g.isActive && !c.glass.includes(g.name))
-                              .map((g) => (
-                                <option key={g.id}>{g.name}</option>
-                              ))}
-                          </Select>
-                        </Field>
+                    {categories.length > 1 && (
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <p className="text-[13px] font-medium text-ink-3">Category {n + 1}</p>
+                        {!lockedItems && (
+                          <button type="button" className="-my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-medium text-ink-2 hover:bg-bad-soft hover:text-bad" aria-label={`Delete category ${n + 1}, ${c.orderType}`} onClick={() => deleteCategory(c)}>
+                            <Trash2 size={15} /> Delete
+                          </button>
+                        )}
                       </div>
-                      {/* A category goes once no item uses it, so removing it never drops an item. */}
-                      {categories.length > 1 && !used && (
-                        <button type="button" className="mb-1 rounded-md p-2 text-ink-3 hover:bg-bad-soft hover:text-bad" aria-label={`Remove category ${n + 1}`} onClick={() => setCategories((l) => l.filter((x) => x.key !== c.key))}>
-                          <Trash2 size={16} />
-                        </button>
-                      )}
+                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Order type" htmlFor={`cat-${c.key}`}>
+                        <Select id={`cat-${c.key}`} value={c.orderType} onChange={(e) => changeCategory(c, e.target.value)}>
+                          {catalog.orderTypes
+                            .filter((o) => o.name === c.orderType || freeTypes.includes(o))
+                            .map((o) => (
+                              <option key={o.id}>{o.name}</option>
+                            ))}
+                        </Select>
+                      </Field>
+                      <Field label="Glass used" htmlFor={`cat-glass-${c.key}`}>
+                        {/* Each choice becomes a tag below, so the list goes back to its prompt. */}
+                        <Select id={`cat-glass-${c.key}`} value="" onChange={(e) => toggleGlass(c, e.target.value)}>
+                          <option value="">{c.glass.length ? "Add another glass…" : "Choose…"}</option>
+                          {catalog.glassTypes
+                            .filter((g) => g.isActive && !c.glass.includes(g.name))
+                            .map((g) => (
+                              <option key={g.id}>{g.name}</option>
+                            ))}
+                        </Select>
+                      </Field>
                     </div>
                     {c.glass.length > 0 && (
                       <ul aria-label={`Glass used in ${c.orderType}`} className="mt-3 flex flex-wrap gap-2">

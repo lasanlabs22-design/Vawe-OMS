@@ -190,6 +190,17 @@ export const orderSchema = z.object({
   notes: text(2000),
   items: z.array(orderItemSchema).min(1, "Add at least one item").max(100, "At most 100 items per order"),
 });
+/** The new-order form as it was left, half-filled: only sizes are checked here, the order itself is checked on save. */
+export const orderDraftSchema = z.object({
+  vendorId: z.string().max(40),
+  details: z.record(z.string().max(40), z.string().max(5000)),
+  urgent: z.boolean(),
+  categories: z.array(z.object({ key: z.number(), orderType: z.string().max(80), glass: z.array(z.string().max(80)).max(200) })).min(1).max(100),
+  items: z.array(z.record(z.string().max(40), z.unknown())).min(1).max(100),
+});
+export type OrderDraft = z.output<typeof orderDraftSchema>;
+export const orderDraftBodySchema = z.object({ draft: orderDraftSchema.nullable() });
+
 export type OrderInput = z.input<typeof orderSchema>;
 
 export const estimatePreviewSchema = z.object({

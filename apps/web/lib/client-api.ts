@@ -23,7 +23,7 @@ export function newTicket(): string {
 }
 
 /** Calls the API from the browser (through this site's /api proxy). Throws ApiFailure on errors. */
-export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown, options?: { keepalive?: boolean }): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -31,6 +31,7 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" 
       headers: body === undefined ? {} : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      ...options,
     });
   } catch {
     throw new ApiFailure(0, { error: "No connection. Check your internet and try again." });
