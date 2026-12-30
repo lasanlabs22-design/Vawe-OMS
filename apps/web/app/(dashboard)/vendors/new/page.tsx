@@ -13,7 +13,7 @@ export default async function NewVendorPage() {
   const defaults = await apiGet<Rates>("/v1/settings/rates");
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Add vendor" description="The vendor ID is created automatically when you save. Leave before that and it's kept in Drafts." />
+      <PageHeader title="Add vendor" description="The vendor ID is created automatically when you save. You can finish it later from Drafts." />
       <NewVendor isAdmin={me.settings === "edit"} defaultRates={defaults.ok ? defaults.data : {}} />
     </div>
   );

@@ -208,7 +208,7 @@ export const orderDraftSchema = z.object({
   items: z.array(z.record(z.string().max(40), z.unknown())).min(1).max(100),
 });
 export type OrderDraft = z.output<typeof orderDraftSchema>;
-export const orderDraftBodySchema = z.object({ draft: orderDraftSchema.nullable() });
+export type OrderDraftRow = { id: string; draft: OrderDraft; updatedAt: string };
 
 export type OrderInput = z.input<typeof orderSchema>;
 

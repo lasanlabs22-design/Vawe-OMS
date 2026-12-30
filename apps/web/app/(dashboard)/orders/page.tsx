@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { canEdit, canView, STAGE_FLOW, STAGE_LABELS, type OrderBoard, type OrderInsights, type OrderListItem } from "@vawe/shared";
+import { canEdit, canView, STAGE_FLOW, STAGE_LABELS, type OrderBoard, type OrderDraftRow, type OrderInsights, type OrderListItem } from "@vawe/shared";
 import { CountUp } from "@/components/charts";
+import { DraftList } from "@/components/drafts";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { OrderTable } from "@/components/orders/order-bits";
 import { OrdersOverview } from "@/components/orders/orders-overview";
@@ -27,11 +28,15 @@ const TABS = [
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; stage?: string }> }) {
   const me = await requireMe();
   if (!canView(me, "order")) return <NoAccess module="order" />;
+  const editable = canEdit(me, "order");
   const sp = await searchParams;
-  const tab = TABS.some((t) => t.value === sp.tab) ? sp.tab! : "overview";
+  const kept = editable ? await apiGet<OrderDraftRow[]>("/v1/order-drafts") : null;
+  const drafts = kept?.ok ? kept.data : [];
+  const tabs = editable ? [...TABS, { value: "drafts", label: drafts.length ? `Drafts (${drafts.length})` : "Drafts" }] : TABS;
+  const tab = tabs.some((t) => t.value === sp.tab) ? sp.tab! : "overview";
   const header = (
     <PageHeader title="Orders" description="Every order from design to delivery.">
-      {canEdit(me, "order") && (
+      {editable && (
         <Link href="/orders/new" className="inline-flex h-10 items-center gap-2 rounded-lg bg-solid px-4 text-sm font-medium text-on-solid shadow-sm hover:bg-solid/85">
           <Plus size={17} /> New order
         </Link>
@@ -44,8 +49,34 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     return (
       <UrlStateProvider>
         {header}
-        <Tabs tabs={TABS} value={tab} />
+        <Tabs tabs={tabs} value={tab} />
         {insights.ok ? <OrdersOverview d={insights.data} widgets={me.widgets.orders} /> : <LoadError message={insights.error.error} />}
+      </UrlStateProvider>
+    );
+  }
+
+  if (tab === "drafts") {
+    const vendors = await apiGet<{ id: string; firmName: string }[]>("/v1/vendor-options");
+    const firm = (id: string) => vendors.ok && vendors.data.find((v) => v.id === id)?.firmName;
+    return (
+      <UrlStateProvider>
+        {header}
+        <Tabs tabs={tabs} value={tab} />
+        <PendingFrame>
+          {kept && !kept.ok ? (
+            <LoadError message={kept.error.error} />
+          ) : (
+            <DraftList
+              kind="order"
+              drafts={drafts.map(({ id, draft: { vendorId, details: d, items }, updatedAt }) => ({
+                id,
+                name: d.customerName?.trim() || null,
+                about: [firm(vendorId), d.projectName, d.location, `${items.length} ${items.length === 1 ? "item" : "items"}`].filter(Boolean).join(" · "),
+                updatedAt,
+              }))}
+            />
+          )}
+        </PendingFrame>
       </UrlStateProvider>
     );
   }
@@ -64,7 +95,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
       {board.ok && <Pipeline board={board.data} activeStage={sp.stage} />}
 
-      <Tabs tabs={TABS} value={tab} />
+      <Tabs tabs={tabs} value={tab} />
       <div className="mb-4">
         <VendorSearch initial={sp.q ?? ""} placeholder="Search by order code, vendor, customer, project or city" />
       </div>

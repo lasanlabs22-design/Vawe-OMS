@@ -34,7 +34,8 @@ import { todayIST } from "@/lib/dates";
 import { money, moneyExact, number } from "@/lib/format";
 import { Alert, Button, Card, cx, Dialog, Field, Input, Select } from "../ui";
 import { useUnsavedWarning } from "../unsaved-warning";
-import { useKeptDraft } from "../kept-draft";
+import { LeaveDialog, NotKept } from "../drafts";
+import { DRAFTS, useKeptDraft, type KeptDraft } from "../kept-draft";
 import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
 import { ShutterSketch } from "./shutter-sketch";
@@ -118,7 +119,9 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
 /** What the size dialog or the glass dialog is asking about. */
 type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
-export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail; draft?: OrderDraft }) {
+/** Edits `order`, or creates one: `kept` is then where the unsaved form is kept, with what it holds so far. */
+export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail; kept?: KeptDraft<OrderDraft> }) {
+  const draft = kept?.draft;
   const router = useRouter();
   const walkIn = vendors.find((v) => v.isWalkIn);
   const [vendorId, setVendorId] = useState(order?.vendorId ?? vendors.find((v) => v.id === draft?.vendorId)?.id ?? "");
@@ -201,9 +204,11 @@ export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: 
   const ticket = useRef(newTicket());
   const [ask, setAsk] = useState<Ask | null>(null);
   const unsaved = { vendorId, details: { ...details, orderDate: details.orderDate === todayIST() ? "" : details.orderDate }, urgent, categories, items };
-  const { failed: notKept, settled } = useKeptDraft(unsaved, (options) => api("PUT", "/v1/order-draft", { draft: unsaved }, options), !order, busy);
-  // A new order is kept as it's filled in, so leaving only needs a warning when that isn't working.
-  useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy || (!order && !notKept));
+  const isBlank =
+    !vendorId && !urgent && Object.values(unsaved.details).every((v) => !v) && categories.length === 1 && !categories[0]!.glass.length && items.length === 1 && JSON.stringify(items[0]) === JSON.stringify(blankItem(catalog, items[0]!.key));
+  const { failed: notKept, settled, go, leave } = useKeptDraft("order", { kept, value: unsaved, isBlank, busy });
+  // A new order has its drafts instead.
+  useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy || !order);
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
   const glassAsked = useRef(new Set<string>());
   const lockedItems = !!order && !["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"].includes(order.stage);
@@ -282,8 +287,8 @@ export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: 
     setBusy(true);
     try {
       await settled();
-      await api("PUT", "/v1/order-draft", { draft: null });
-      window.location.reload();
+      await api("DELETE", `${DRAFTS.order.path}/${kept!.id}`);
+      window.location.replace(DRAFTS.order.page);
     } catch (err) {
       setError({ message: err instanceof ApiFailure ? err.message : "Couldn't clear the order" });
       setBusy(false);
@@ -378,8 +383,8 @@ export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: 
     try {
       await settled();
       const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
-      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}&draft=1`, body);
-      router.push(`/orders/${saved.id}`);
+      const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}&draft=${kept!.id}`, body);
+      go(`/orders/${saved.id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiFailure ? { message: err.message, field: err.body.field } : { message: "Couldn't save the order" });
@@ -403,11 +408,13 @@ export function OrderForm({ catalog, vendors, staff, order, draft }: { catalog: 
   return (
     <form onSubmit={submit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
       <div className="min-w-0 space-y-5">
+        {notKept && <NotKept />}
+        <LeaveDialog kind="order" leave={leave} />
         {error && !/^(items|category)\./.test(error.field ?? "") && <Alert>{error.message}</Alert>}
 
         {draft && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-3 text-sm">
-            <p className="min-w-0 text-ink-2">This is your order from earlier. It's kept for you until you save it.</p>
+            <p className="min-w-0 text-ink-2">This is your draft from earlier. It stays in Drafts until you save the order.</p>
             <Button type="button" variant="secondary" onClick={startOver} disabled={busy}>
               Start over
             </Button>
