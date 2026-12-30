@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Copy, PackageSearch, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, PackageSearch, Plus, Trash2, X } from "lucide-react";
 import {
   defaultHingePosition,
   deliveryDays,
@@ -69,6 +69,9 @@ type ItemDraft = {
   glassFileId: string | null;
 };
 
+/** An order type picked in Order details, with the glass its items may use. Worked out from the items when an order is opened. */
+type Category = { key: number; orderType: string; glass: string[] };
+
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
 // A frame colour that means "no profile", so never a handle colour.
 const NO_PROFILE = "No Profile Only Glass";
@@ -83,7 +86,7 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     frameType: catalog.frameTypes.find((f) => f.isActive)?.name ?? "",
     frameColour: colour,
     handleColour: colour,
-    glassType: catalog.glassTypes.find((f) => f.isActive)?.name ?? "",
+    glassType: "",
     widthMm: "",
     heightMm: "",
     handlePosition: "Right",
@@ -176,6 +179,13 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
         }))
       : [blankItem(catalog, 1)],
   );
+  const [categories, setCategories] = useState<Category[]>(() =>
+    [...new Set(items.map((i) => i.orderType))].map((orderType, n) => ({
+      key: n + 1,
+      orderType,
+      glass: [...new Set(items.filter((i) => i.orderType === orderType).flatMap((i) => [i.glassType, ...i.sections]))].filter(Boolean),
+    })),
+  );
   const [estimate, setEstimate] = useState<Estimate | null>(order?.pricing ?? null);
   const [estimating, setEstimating] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -183,7 +193,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
   // A new order is created once, however many times Save is pressed after a dropped connection.
   const ticket = useRef(newTicket());
   const [ask, setAsk] = useState<Ask | null>(null);
-  useUnsavedWarning({ vendorId, details, urgent, items }, busy);
+  useUnsavedWarning({ vendorId, details, urgent, categories, items }, busy);
   // Heights already asked about for glass, per item, so "Not now" isn't asked again for the same size.
   const glassAsked = useRef(new Set<string>());
   const lockedItems = !!order && !["design", "qa", "dwg_confirmation", "estimate_confirmation", "awaiting_payment"].includes(order.stage);
@@ -224,6 +234,48 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
     );
   }
 
+  /** Keeps an item's glass (and its sections' inserts) to its category's: the only one there is filled in, otherwise it's left to choose. */
+  function fitGlass(it: ItemDraft, glass: string[]) {
+    const fit = (name: string) => (glass.includes(name) ? name : glass.length === 1 ? glass[0]! : "");
+    return { glassType: fit(it.glassType), sections: it.sections.map(fit) };
+  }
+
+  function toggleGlass(c: Category, name: string) {
+    const glass = c.glass.includes(name) ? c.glass.filter((g) => g !== name) : [...c.glass, name];
+    setCategories((l) => l.map((x) => (x.key === c.key ? { ...x, glass } : x)));
+    for (const it of items) if (it.orderType === c.orderType) updateItem(it.key, fitGlass(it, glass));
+  }
+
+  function changeCategory(c: Category, orderType: string) {
+    setCategories((l) => l.map((x) => (x.key === c.key ? { ...x, orderType } : x)));
+    for (const it of items) if (it.orderType === c.orderType) updateItem(it.key, { orderType });
+  }
+
+  /** A new item like the last one, or of the category that has none yet. */
+  function addItem() {
+    const key = newKey();
+    const last = items[items.length - 1];
+    const item = blankItem(catalog, key, last ? { ...last, key: undefined, widthMm: "", heightMm: "", quantity: "1", sizeConfirmed: false, sections: [], measurementFileId: null, designFileId: null, glassFileId: null, hingeMeasure: "", dividerMeasure: "" } : {});
+    setItems((l) => [...l, item]);
+    const empty = categories.find((c) => !items.some((i) => i.orderType === c.orderType));
+    if (empty) updateItem(key, { orderType: empty.orderType, ...fitGlass(item, empty.glass) });
+  }
+
+  /** What's wrong between the categories, their glass and the items, if anything. */
+  function categoryIssue(): { message: string; field: string } | null {
+    for (const c of categories) {
+      const field = `category.${c.key}`;
+      const own = items.filter((i) => i.orderType === c.orderType);
+      if (!c.glass.length) return { field, message: `Select at least one glass type for ${c.orderType}` };
+      if (!own.length) return { field, message: `Add an item for ${c.orderType}, or remove the category` };
+      const open = items.findIndex((i) => i.orderType === c.orderType && (!i.glassType || i.sections.includes("")));
+      if (open >= 0) return { field: `items.${open}`, message: `Item ${open + 1}: choose the glass type${items[open]!.glassType ? " of every section" : ""}` };
+      const unused = c.glass.find((g) => !own.some((i) => i.glassType === g || i.sections.includes(g)));
+      if (unused) return { field, message: `No ${c.orderType} item uses ${unused}. Choose it on an item, or remove it` };
+    }
+    return null;
+  }
+
   /** After a size is entered: confirm sizes outside the limits, then offer to send glass taller than stock to procurement. */
   function checkItem(key: number, from: "size" | "glass" = "size") {
     const it = items.find((x) => x.key === key);
@@ -254,7 +306,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
       firstRun.current = false;
       return;
     }
-    if (!vendorId) return setEstimate(null);
+    if (!vendorId || items.some((i) => !i.glassType)) return setEstimate(null);
     const t = setTimeout(async () => {
       setEstimating(true);
       try {
@@ -270,6 +322,12 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const issue = categoryIssue();
+    if (issue) {
+      setError(issue);
+      if (issue.field.startsWith("category.")) document.getElementById("category")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
     // A size outside the limits must be confirmed first (the API refuses it otherwise).
     for (const it of items) {
       const ot = typeOf(it.orderType);
@@ -298,13 +356,14 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
   const itemError = (i: number) => (error?.field === `items.${i}` || error?.field?.startsWith(`items.${i}.`) ? error.message : null);
   const fieldError = (name: string) => (error?.field === name ? error.message : undefined);
   const vendor = vendors.find((v) => v.id === vendorId);
+  const freeTypes = catalog.orderTypes.filter((o) => o.isActive && !categories.some((c) => c.orderType === o.name));
   const askItem = ask && items.find((i) => i.key === ask.key);
   const askIndex = ask ? items.findIndex((i) => i.key === ask.key) : -1;
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
       <div className="min-w-0 space-y-5">
-        {error && !error.field?.startsWith("items.") && <Alert>{error.message}</Alert>}
+        {error && !/^(items|category)\./.test(error.field ?? "") && <Alert>{error.message}</Alert>}
 
         <Card className="p-5 sm:p-6">
           <h2 className="font-semibold">Order details</h2>
@@ -429,6 +488,69 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
               </span>
             </label>
           </div>
+
+          <fieldset id="category" disabled={lockedItems} className="mt-6 scroll-mt-20 border-t border-line pt-5">
+            <h3 className="text-sm font-semibold">Category</h3>
+            <p className="mt-0.5 text-[13px] text-ink-3">The order type and the glass it uses. The items below choose from these.</p>
+            <div className="mt-4 space-y-4">
+              {categories.map((c, n) => {
+                const err = fieldError(`category.${c.key}`);
+                const used = items.some((i) => i.orderType === c.orderType);
+                return (
+                  <div key={c.key} className={cx("rounded-xl border p-4", err ? "border-bad" : "border-line")}>
+                    <div className="flex items-end gap-2">
+                      <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
+                        <Field label="Order type" htmlFor={`cat-${c.key}`}>
+                          <Select id={`cat-${c.key}`} value={c.orderType} onChange={(e) => changeCategory(c, e.target.value)}>
+                            {catalog.orderTypes
+                              .filter((o) => o.name === c.orderType || freeTypes.includes(o))
+                              .map((o) => (
+                                <option key={o.id}>{o.name}</option>
+                              ))}
+                          </Select>
+                        </Field>
+                        <Field label="Glass used" htmlFor={`cat-glass-${c.key}`}>
+                          {/* Each choice becomes a tag below, so the list goes back to its prompt. */}
+                          <Select id={`cat-glass-${c.key}`} value="" onChange={(e) => toggleGlass(c, e.target.value)}>
+                            <option value="">{c.glass.length ? "Add another glass…" : "Choose…"}</option>
+                            {catalog.glassTypes
+                              .filter((g) => g.isActive && !c.glass.includes(g.name))
+                              .map((g) => (
+                                <option key={g.id}>{g.name}</option>
+                              ))}
+                          </Select>
+                        </Field>
+                      </div>
+                      {/* A category goes once no item uses it, so removing it never drops an item. */}
+                      {categories.length > 1 && !used && (
+                        <button type="button" className="mb-1 rounded-md p-2 text-ink-3 hover:bg-bad-soft hover:text-bad" aria-label={`Remove category ${n + 1}`} onClick={() => setCategories((l) => l.filter((x) => x.key !== c.key))}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                    {c.glass.length > 0 && (
+                      <ul aria-label={`Glass used in ${c.orderType}`} className="mt-3 flex flex-wrap gap-2">
+                        {c.glass.map((g) => (
+                          <li key={g} className="flex items-center rounded-lg bg-surface-2 pl-3 text-sm">
+                            {g}
+                            <button type="button" className="rounded-lg p-2 text-ink-3 hover:text-bad disabled:hidden" aria-label={`Remove ${g}`} disabled={lockedItems} onClick={() => toggleGlass(c, g)}>
+                              <X size={15} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {err && <p className="mt-2 text-[13px] text-bad">{err}</p>}
+                  </div>
+                );
+              })}
+            </div>
+            {!lockedItems && freeTypes.length > 0 && (
+              <Button type="button" variant="secondary" className="mt-4" onClick={() => setCategories((l) => [...l, { key: newKey(), orderType: freeTypes[0]!.name, glass: [] }])}>
+                <Plus size={17} /> Add another category
+              </Button>
+            )}
+          </fieldset>
         </Card>
 
         <div className="flex items-center justify-between">
@@ -445,6 +567,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
           const dividers = catalog.dividers.filter((d) => (d.isActive || d.name === it.divider) && (!sliding || SLIDING_DIVIDERS.includes(d.name)));
           const opts = <T extends { name: string; isActive: boolean }>(list: T[], current: string) => list.filter((o) => o.isActive || o.name === current);
           const err = itemError(index);
+          const usable = categories.find((c) => c.orderType === it.orderType)?.glass ?? [];
           const id = (k: string) => `${k}-${it.key}`;
           const yesNo = (k: "toughened" | "hasLock" | "profileHinge", label: string) => (
             <Field label={label} htmlFor={id(k)}>
@@ -490,9 +613,9 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
                 <div className="min-w-0 space-y-4">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <Field label="Order type" htmlFor={id("ot")}>
-                      <Select id={id("ot")} value={it.orderType} onChange={(e) => updateItem(it.key, { orderType: e.target.value })}>
-                        {opts(catalog.orderTypes, it.orderType).map((o) => (
-                          <option key={o.id}>{o.name}</option>
+                      <Select id={id("ot")} value={it.orderType} onChange={(e) => updateItem(it.key, { orderType: e.target.value, ...fitGlass(it, categories.find((c) => c.orderType === e.target.value)?.glass ?? []) })}>
+                        {categories.map((c) => (
+                          <option key={c.key}>{c.orderType}</option>
                         ))}
                       </Select>
                     </Field>
@@ -510,10 +633,11 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
                         ))}
                       </Select>
                     </Field>
-                    <Field label={sliding ? "Glass / insert" : "Glass type"} htmlFor={id("gt")}>
+                    <Field label={sliding ? "Glass / insert" : "Glass type"} htmlFor={id("gt")} hint={usable.length ? undefined : "Choose the glass under Category first"}>
                       <Select id={id("gt")} value={it.glassType} onChange={(e) => updateItem(it.key, { glassType: e.target.value })}>
-                        {opts(catalog.glassTypes, it.glassType).map((o) => (
-                          <option key={o.id}>{o.name}</option>
+                        {!it.glassType && <option value="">Choose…</option>}
+                        {usable.map((g) => (
+                          <option key={g}>{g}</option>
                         ))}
                       </Select>
                     </Field>
@@ -659,8 +783,9 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
                         {it.sections.map((s, n) => (
                           <Field key={n} label={`Section ${n + 1} insert`} htmlFor={id(`s${n}`)}>
                             <Select id={id(`s${n}`)} value={s} onChange={(e) => updateItem(it.key, { sections: it.sections.map((x, k) => (k === n ? e.target.value : x)) })}>
-                              {opts(catalog.glassTypes, s).map((o) => (
-                                <option key={o.id}>{o.name}</option>
+                              {!s && <option value="">Choose…</option>}
+                              {usable.map((g) => (
+                                <option key={g}>{g}</option>
                               ))}
                             </Select>
                           </Field>
@@ -700,7 +825,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
                   )}
                 </div>
               </fieldset>
-              {w > 0 && h > 0 && ot && (
+              {w > 0 && h > 0 && ot && it.glassType && (
                 <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, handleColour: it.handleColour, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition }} />
               )}
             </Card>
@@ -712,16 +837,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
             type="button"
             variant="secondary"
             className="w-full border-dashed"
-            onClick={() =>
-              setItems((l) => [
-                ...l,
-                blankItem(
-                  catalog,
-                  newKey(),
-                  l.length ? { ...l[l.length - 1], key: undefined, widthMm: "", heightMm: "", quantity: "1", sizeConfirmed: false, sections: [], measurementFileId: null, designFileId: null, glassFileId: null, hingeMeasure: "", dividerMeasure: "" } : {},
-                ),
-              ])
-            }
+            onClick={addItem}
           >
             <Plus size={17} /> Add item
           </Button>
@@ -743,7 +859,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
           {!vendorId ? (
             <p className="mt-3 text-sm text-ink-3">Choose a vendor to see the price.</p>
           ) : !estimate || estimate.groups.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-3">Fill in an item's size to see the price.</p>
+            <p className="mt-3 text-sm text-ink-3">Choose the glass and fill in an item's size to see the price.</p>
           ) : (
             <div className={cx("mt-4 space-y-3 transition-opacity", estimating && "opacity-60")}>
               {estimate.groups.map((g) => (
