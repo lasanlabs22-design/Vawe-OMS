@@ -89,14 +89,10 @@ export interface Followup {
 
 export interface VendorDetail extends Omit<VendorListItem, "stats" | "month" | "openFollowups"> {
   legalName: string | null;
-  tradeName: string | null;
   address: string | null;
   city: string | null;
   pincode: string | null;
   gstStatus: string | null;
-  businessType: string | null;
-  taxpayerType: string | null;
-  gstRegisteredOn: string | null;
   gstCheckedAt: string | null;
   /** The version the edit form started from; sent back on save to catch someone else's change. */
   updatedAt: string;
@@ -107,9 +103,13 @@ export interface VendorDetail extends Omit<VendorListItem, "stats" | "month" | "
   paymentDays: number | null;
   paymentNote: string | null;
   contact1Email: string | null;
+  contact1Position: string | null;
+  contact1Branches: number | null;
   contact2Name: string | null;
   contact2Phone: string | null;
   contact2Email: string | null;
+  contact2Position: string | null;
+  contact2Branches: number | null;
   remarks: string | null;
   createdAt: string;
   stats: VendorStats;
@@ -133,9 +133,6 @@ export interface GstLookup {
     pincode?: string;
     state?: string;
     status?: string;
-    businessType?: string;
-    taxpayerType?: string;
-    registeredOn?: string;
     branches?: number;
   } | null;
   source: "offline" | "api";

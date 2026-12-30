@@ -79,7 +79,6 @@ export async function lookupGstin(input: string): Promise<GstLookup> {
     const text = (o: Record<string, unknown> | undefined, k: string) => (typeof o?.[k] === "string" && o[k] ? (o[k] as string).trim() : undefined);
     const split = (data.principal_place_split_address ?? undefined) as Record<string, unknown> | undefined;
     const others = Array.isArray(data.additional_address_array) ? data.additional_address_array.length : 0;
-    const registeredOn = text(data, "date_of_registration");
     return remember(check.gstin, {
       ...base,
       source: "api",
@@ -91,9 +90,6 @@ export async function lookupGstin(input: string): Promise<GstLookup> {
         pincode: text(split, "pincode"),
         state: text(split, "state"),
         status: text(data, "gst_in_status"),
-        businessType: text(data, "constitution_of_business"),
-        taxpayerType: text(data, "taxpayer_type"),
-        registeredOn: registeredOn && /^\d{4}-\d{2}-\d{2}$/.test(registeredOn) ? registeredOn : undefined,
         branches: 1 + others,
       },
     });

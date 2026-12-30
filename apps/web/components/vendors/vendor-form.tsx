@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Search } from "lucide-react";
+import { BadgeCheck, Plus, Search, Trash2 } from "lucide-react";
 import {
   checkGstin,
   PAYMENT_TERM_LABELS,
@@ -22,15 +22,11 @@ type Draft = {
   firmName: string;
   gstin: string;
   legalName: string;
-  tradeName: string;
   address: string;
   city: string;
   pincode: string;
   state: string;
   gstStatus: string;
-  businessType: string;
-  taxpayerType: string;
-  gstRegisteredOn: string;
   branches: string;
   pricingModel: PricingModel;
   paymentTerms: PaymentTerms;
@@ -41,9 +37,13 @@ type Draft = {
   contact1Name: string;
   contact1Phone: string;
   contact1Email: string;
+  contact1Position: string;
+  contact1Branches: string;
   contact2Name: string;
   contact2Phone: string;
   contact2Email: string;
+  contact2Position: string;
+  contact2Branches: string;
   remarks: string;
   rates: Record<keyof Rates, string>;
 };
@@ -52,15 +52,11 @@ const fromVendor = (v?: VendorDetail): Draft => ({
   firmName: v?.firmName ?? "",
   gstin: v?.gstin ?? "",
   legalName: v?.legalName ?? "",
-  tradeName: v?.tradeName ?? "",
   address: v?.address ?? "",
   city: v?.city ?? "",
   pincode: v?.pincode ?? "",
   state: v?.state ?? "",
   gstStatus: v?.gstStatus ?? "",
-  businessType: v?.businessType ?? "",
-  taxpayerType: v?.taxpayerType ?? "",
-  gstRegisteredOn: v?.gstRegisteredOn ?? "",
   branches: String(v?.branches ?? 1),
   pricingModel: v?.pricingModel ?? "rft",
   paymentTerms: v?.paymentTerms ?? "before_delivery",
@@ -71,9 +67,13 @@ const fromVendor = (v?: VendorDetail): Draft => ({
   contact1Name: v?.contact1Name ?? "",
   contact1Phone: v?.contact1Phone ?? "",
   contact1Email: v?.contact1Email ?? "",
+  contact1Position: v?.contact1Position ?? "",
+  contact1Branches: v?.contact1Branches?.toString() ?? "",
   contact2Name: v?.contact2Name ?? "",
   contact2Phone: v?.contact2Phone ?? "",
   contact2Email: v?.contact2Email ?? "",
+  contact2Position: v?.contact2Position ?? "",
+  contact2Branches: v?.contact2Branches?.toString() ?? "",
   remarks: v?.remarks ?? "",
   rates: Object.fromEntries(RATE_FIELDS.map((f) => [f.key, v?.rates[f.key]?.toString() ?? ""])) as Record<keyof Rates, string>,
 });
@@ -87,6 +87,7 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
   const [checking, setChecking] = useState(false);
   // The GSTIN the API warned is already another vendor's: saving again with it keeps both.
   const [sameGstinOk, setSameGstinOk] = useState<string | null>(null);
+  const [secondContact, setSecondContact] = useState(!!(d.contact2Name || d.contact2Phone || d.contact2Email || d.contact2Position || d.contact2Branches));
   useUnsavedWarning(d, busy);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -111,14 +112,10 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
           // The GST record's state, else the one the GSTIN's first two digits stand for.
           state: g?.state ?? res.state ?? x.state,
           legalName: g?.legalName ?? x.legalName,
-          tradeName: g?.tradeName ?? x.tradeName,
           address: g?.address ?? x.address,
           city: g?.city ?? x.city,
           pincode: g?.pincode ?? x.pincode,
           gstStatus: g?.status ?? x.gstStatus,
-          businessType: g?.businessType ?? x.businessType,
-          taxpayerType: g?.taxpayerType ?? x.taxpayerType,
-          gstRegisteredOn: g?.registeredOn ?? x.gstRegisteredOn,
           branches: g?.branches ? String(g.branches) : x.branches,
           firmName: x.firmName || g?.tradeName || g?.legalName || "",
         }));
@@ -152,6 +149,31 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
+
+  function removeSecondContact() {
+    setD((x) => ({ ...x, contact2Name: "", contact2Phone: "", contact2Email: "", contact2Position: "", contact2Branches: "" }));
+    setSecondContact(false);
+  }
+
+  const contactFields = (n: 1 | 2) => (
+    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <Field label="Person of contact" htmlFor={`contact${n}Name`} optional>
+        <Input id={`contact${n}Name`} {...field(`contact${n}Name`)} />
+      </Field>
+      <Field label="Position in the firm" htmlFor={`contact${n}Position`} optional>
+        <Input id={`contact${n}Position`} placeholder="e.g. Purchase manager" {...field(`contact${n}Position`)} />
+      </Field>
+      <Field label="Branches responsible for" htmlFor={`contact${n}Branches`} optional error={err(`contact${n}Branches`)}>
+        <Input id={`contact${n}Branches`} type="number" min={1} inputMode="numeric" {...field(`contact${n}Branches`)} />
+      </Field>
+      <Field label="Number" htmlFor={`contact${n}Phone`} optional error={err(`contact${n}Phone`)}>
+        <Input id={`contact${n}Phone`} type="tel" inputMode="tel" {...field(`contact${n}Phone`)} />
+      </Field>
+      <Field label="Email" htmlFor={`contact${n}Email`} optional error={err(`contact${n}Email`)}>
+        <Input id={`contact${n}Email`} type="email" {...field(`contact${n}Email`)} />
+      </Field>
+    </div>
+  );
 
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
@@ -190,9 +212,6 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
           <Field label="Legal name" htmlFor="legalName" optional>
             <Input id="legalName" {...field("legalName")} />
           </Field>
-          <Field label="Trade name" htmlFor="tradeName" optional>
-            <Input id="tradeName" {...field("tradeName")} />
-          </Field>
           <Field label="Address" htmlFor="address" optional>
             <Input id="address" {...field("address")} />
           </Field>
@@ -212,42 +231,27 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
               <Input id="branches" type="number" min={1} inputMode="numeric" {...field("branches")} />
             </Field>
           </div>
-          <Field label="Business type" htmlFor="businessType" optional hint="Proprietorship, partnership, company…">
-            <Input id="businessType" {...field("businessType")} />
-          </Field>
-          <div className="grid grid-cols-2 gap-5">
-            <Field label="Taxpayer type" htmlFor="taxpayerType" optional hint="Regular or composition">
-              <Input id="taxpayerType" {...field("taxpayerType")} />
-            </Field>
-            <Field label="GST registered on" htmlFor="gstRegisteredOn" optional error={err("gstRegisteredOn")}>
-              <Input id="gstRegisteredOn" type="date" {...field("gstRegisteredOn")} />
-            </Field>
-          </div>
         </div>
       </Card>
 
       <Card className="p-5 sm:p-6">
         <h2 className="font-semibold">Contacts</h2>
-        <div className="mt-5 grid gap-5 sm:grid-cols-3">
-          <Field label="Person of contact" htmlFor="contact1Name" optional>
-            <Input id="contact1Name" {...field("contact1Name")} />
-          </Field>
-          <Field label="Number" htmlFor="contact1Phone" optional error={err("contact1Phone")}>
-            <Input id="contact1Phone" type="tel" inputMode="tel" {...field("contact1Phone")} />
-          </Field>
-          <Field label="Email" htmlFor="contact1Email" optional error={err("contact1Email")}>
-            <Input id="contact1Email" type="email" {...field("contact1Email")} />
-          </Field>
-          <Field label="Second person of contact" htmlFor="contact2Name" optional>
-            <Input id="contact2Name" {...field("contact2Name")} />
-          </Field>
-          <Field label="Number" htmlFor="contact2Phone" optional error={err("contact2Phone")}>
-            <Input id="contact2Phone" type="tel" inputMode="tel" {...field("contact2Phone")} />
-          </Field>
-          <Field label="Email" htmlFor="contact2Email" optional error={err("contact2Email")}>
-            <Input id="contact2Email" type="email" {...field("contact2Email")} />
-          </Field>
-        </div>
+        <div className="mt-5">{contactFields(1)}</div>
+        {secondContact ? (
+          <div className="mt-6 border-t border-line pt-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold">Second contact</h3>
+              <button type="button" onClick={removeSecondContact} className="-my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-medium text-ink-2 hover:bg-bad-soft hover:text-bad">
+                <Trash2 size={15} /> Remove
+              </button>
+            </div>
+            {contactFields(2)}
+          </div>
+        ) : (
+          <Button type="button" variant="secondary" className="mt-5" onClick={() => setSecondContact(true)}>
+            <Plus size={17} /> Add another contact
+          </Button>
+        )}
       </Card>
 
       <Card className="p-5 sm:p-6">

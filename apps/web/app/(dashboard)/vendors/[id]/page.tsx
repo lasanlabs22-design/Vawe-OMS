@@ -10,7 +10,7 @@ import { Badge, Card } from "@/components/ui";
 import { AddFollowupButton, FollowupList } from "@/components/vendors/followups";
 import { HealthBadge } from "@/components/vendors/vendor-bits";
 import { monthLabel, monthLong, dayLabel } from "@/lib/dates";
-import { money, phone, shortDate } from "@/lib/format";
+import { money, phone } from "@/lib/format";
 import { apiGet, requireMe } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Vendor" };
@@ -85,14 +85,17 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
         <Card className="p-5">
           <h2 className="font-semibold">Contacts</h2>
           {[
-            { name: v.contact1Name, phone: v.contact1Phone, email: v.contact1Email, label: "Primary" },
-            { name: v.contact2Name, phone: v.contact2Phone, email: v.contact2Email, label: "Second" },
+            { name: v.contact1Name, phone: v.contact1Phone, email: v.contact1Email, position: v.contact1Position, branches: v.contact1Branches, label: "Primary" },
+            { name: v.contact2Name, phone: v.contact2Phone, email: v.contact2Email, position: v.contact2Position, branches: v.contact2Branches, label: "Second" },
           ]
-            .filter((c) => c.name || c.phone || c.email)
+            .filter((c) => c.name || c.phone || c.email || c.position || c.branches)
             .map((c) => (
               <div key={c.label} className="mt-4">
                 <p className="text-[12px] text-ink-3">{c.label}</p>
                 <p className="font-medium">{c.name ?? "—"}</p>
+                {(c.position || c.branches) && (
+                  <p className="text-sm text-ink-2">{[c.position, c.branches && `responsible for ${c.branches} branch${c.branches === 1 ? "" : "es"}`].filter(Boolean).join(" · ")}</p>
+                )}
                 {c.phone && (
                   <a href={`tel:+91${c.phone}`} className="mt-1 flex items-center gap-1.5 text-sm text-brand hover:underline">
                     <Phone size={13} /> {phone(c.phone)}
@@ -106,20 +109,13 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
               </div>
             ))}
           {!v.contact1Name && !v.contact1Phone && !v.contact2Name && <p className="mt-3 text-sm text-ink-3">No contacts yet.</p>}
-          {(v.legalName || v.address || v.city || v.businessType) && (
+          {(v.legalName || v.address || v.city) && (
             <div className="mt-5 border-t border-line pt-4 text-sm">
               {v.legalName && <p className="font-medium">{v.legalName}</p>}
               {v.address && <p className="text-ink-2">{v.address}</p>}
               {(v.city || v.pincode) && <p className="text-ink-2">{[v.city, v.pincode].filter(Boolean).join(" ")}</p>}
               <p className="mt-1 text-[12px] text-ink-3">
-                {[
-                  v.businessType,
-                  v.taxpayerType && `${v.taxpayerType} taxpayer`,
-                  v.gstRegisteredOn && `GST since ${shortDate(v.gstRegisteredOn)}`,
-                  `${v.branches} branch${v.branches === 1 ? "" : "es"}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {v.branches} branch{v.branches === 1 ? "" : "es"}
               </p>
             </div>
           )}
