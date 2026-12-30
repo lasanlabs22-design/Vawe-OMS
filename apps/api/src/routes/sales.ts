@@ -219,6 +219,7 @@ salesRoutes.get("/sales/products", view, async (c) => {
     };
     for (const o of options) if (o.kind === kind) ensure(o.name);
     for (const r of rows) {
+      if (!r[key]) continue; // FTC Sliding items have no frame type.
       const s = ensure(r[key]);
       s.orderIds.add(r.orderId);
       s.shutters += r.quantity;

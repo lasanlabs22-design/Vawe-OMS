@@ -175,7 +175,7 @@ async function create(db: Db, api: Call): Promise<void> {
     const colour = pick(colours).name;
     return {
       orderType: slidingType.name,
-      frameType: active(catalog.frameTypes, ["FTC"])[0]!.name,
+      frameType: "",
       frameColour: colour,
       handleColour: colour,
       glassType: pick(slidingGlass).name,
