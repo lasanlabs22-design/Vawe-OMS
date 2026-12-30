@@ -467,14 +467,19 @@ export const stockMovements = pgTable(
 
 // ---------- Unsaved orders and vendors ----------
 
-// The new-order form as each person left it, until they save it or start over. One per person.
-export const orderDrafts = pgTable("order_drafts", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  draft: jsonb("draft").$type<OrderDraft>().notNull(),
-  updatedAt: updatedAt(),
-});
+// New-order forms left half-filled, until each is saved or deleted. A person can have several.
+export const orderDrafts = pgTable(
+  "order_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    draft: jsonb("draft").$type<OrderDraft>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("order_drafts_user_idx").on(t.userId)],
+);
 
 // Add-vendor forms left half-filled, until each is saved or deleted. A person can have several.
 export const vendorDrafts = pgTable(

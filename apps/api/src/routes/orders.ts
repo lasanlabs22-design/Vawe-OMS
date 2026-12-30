@@ -16,7 +16,7 @@ import {
   materialUsage,
   measureEdges,
   noteSchema,
-  orderDraftBodySchema,
+  orderDraftSchema,
   ORDER_CITIES,
   ORDER_STAGES,
   orderSchema,
@@ -32,6 +32,7 @@ import {
   type GlassGroup,
   type GlassToProcure,
   type MeasurerType,
+  type OrderDraftRow,
   type OrderBoard,
   type OrderCardRow,
   type OrderDetail,
@@ -484,8 +485,9 @@ orderRoutes.post("/order-files", edit, async (c) => {
   const jpeg = parseJpegDataUrl(dataUrl, MAX_ORDER_PICTURE);
   if (!jpeg) fail(400, "Upload a JPEG picture under 700 KB");
   const db = await getDb();
-  // Pictures never saved with an order are dropped after a day.
-  await db.delete(orderFiles).where(and(isNull(orderFiles.orderId), lt(orderFiles.createdAt, new Date(Date.now() - 86_400_000))));
+  // Pictures never saved with an order are dropped after a day, unless a draft still has them.
+  const inDraft = sql`exists (select 1 from ${orderDrafts} where position(${orderFiles.id}::text in ${orderDrafts.draft}::text) > 0)`;
+  await db.delete(orderFiles).where(and(isNull(orderFiles.orderId), lt(orderFiles.createdAt, new Date(Date.now() - 86_400_000)), sql`not ${inDraft}`));
   const [row] = await db
     .insert(orderFiles)
     .values({ jpeg, bytes: Buffer.byteLength(jpeg, "base64"), uploadedBy: c.get("user").id })
@@ -748,29 +750,51 @@ function checkCity(city: string | null | undefined, current: string | null = nul
   if (city && city !== current && !ORDER_CITIES.some((c) => c === city)) fail(400, "Choose a city from the list", { field: "location" });
 }
 
-/** The signed-in person's own unsaved order. Pictures cleaned up since are left out. */
-orderRoutes.get("/order-draft", edit, async (c) => {
+/** New-order forms left half-filled. Each person sees and changes only their own. */
+const ownDraft = (id: string, userId: string) => and(eq(orderDrafts.id, id), eq(orderDrafts.userId, userId));
+
+orderRoutes.get("/order-drafts", edit, async (c) => {
   const db = await getDb();
-  const [row] = await db.select({ draft: orderDrafts.draft }).from(orderDrafts).where(eq(orderDrafts.userId, c.get("user").id)).limit(1);
-  if (!row) return c.json({ draft: null });
+  const rows = await db.select().from(orderDrafts).where(eq(orderDrafts.userId, c.get("user").id)).orderBy(desc(orderDrafts.updatedAt));
+  return c.json(rows.map((r): OrderDraftRow => ({ id: r.id, draft: r.draft, updatedAt: r.updatedAt.toISOString() })));
+});
+
+/** One draft to carry on with. Pictures cleaned up since are left out. */
+orderRoutes.get("/order-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  const db = await getDb();
+  const [row] = await db.select().from(orderDrafts).where(ownDraft(id, c.get("user").id)).limit(1);
+  if (!row) fail(404, "Draft not found");
   const files = ["measurementFileId", "designFileId", "glassFileId"];
   const ids = row.draft.items.flatMap((i) => files.map((f) => i[f])).filter((v) => z.uuid().safeParse(v).success) as string[];
   const found = ids.length ? await db.select({ id: orderFiles.id }).from(orderFiles).where(inArray(orderFiles.id, ids)) : [];
   const left = new Set<unknown>(found.map((f) => f.id));
   const items = row.draft.items.map((i) => ({ ...i, ...Object.fromEntries(files.map((f) => [f, left.has(i[f]) ? i[f] : null])) }));
-  return c.json({ draft: { ...row.draft, items } });
+  return c.json({ id, draft: { ...row.draft, items }, updatedAt: row.updatedAt.toISOString() } satisfies OrderDraftRow);
 });
 
-orderRoutes.put("/order-draft", edit, async (c) => {
-  const { draft } = await readBody(c, orderDraftBodySchema);
-  const db = await getDb();
+/** The form makes the id, so it can keep its first change without waiting for an answer. */
+orderRoutes.put("/order-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  const draft = await readBody(c, orderDraftSchema);
   const userId = c.get("user").id;
-  if (!draft) await dropDraft(db, userId);
-  else await db.insert(orderDrafts).values({ userId, draft }).onConflictDoUpdate({ target: orderDrafts.userId, set: { draft, updatedAt: new Date() } });
+  const db = await getDb();
+  const [row] = await db
+    .insert(orderDrafts)
+    .values({ id, userId, draft })
+    .onConflictDoUpdate({ target: orderDrafts.id, set: { draft, updatedAt: new Date() }, setWhere: eq(orderDrafts.userId, userId) })
+    .returning({ id: orderDrafts.id });
+  if (!row) fail(404, "Draft not found");
   return c.json({ ok: true });
 });
 
-const dropDraft = (db: Db, userId: string) => db.delete(orderDrafts).where(eq(orderDrafts.userId, userId));
+orderRoutes.delete("/order-drafts/:id", edit, async (c) => {
+  const id = idParam(c);
+  await dropDraft(await getDb(), id, c.get("user").id);
+  return c.json({ ok: true });
+});
+
+const dropDraft = (db: Db, id: string, userId: string) => db.delete(orderDrafts).where(ownDraft(id, userId));
 
 type Measured = { measuredByType?: MeasurerType | null; measuredBy?: string | null; siteVisitDate?: string | null };
 
@@ -804,12 +828,12 @@ orderRoutes.post("/orders", edit, async (c) => {
   const db = await getDb();
   // Before the file checks: a save sent again finds its pictures already attached to the saved order.
   const ticket = ticketParam(c);
-  // The new-order form sends ?draft=1: its kept copy goes once the order is saved.
-  const fromDraft = c.req.query("draft") === "1";
+  // The new-order form sends ?draft=<id>: its kept copy goes once the order is saved.
+  const draftId = z.uuid().safeParse(c.req.query("draft")).data;
   if (ticket) {
     const done = await loadOrderDetail(db, ticket);
     if (done) {
-      if (fromDraft) await dropDraft(db, me.id);
+      if (draftId) await dropDraft(db, draftId, me.id);
       return c.json(done);
     }
   }
@@ -844,7 +868,7 @@ orderRoutes.post("/orders", edit, async (c) => {
       .returning({ id: orders.id });
     await writeItems(t, order!.id, items, est);
     await attachFiles(t, order!.id, fileIds);
-    if (fromDraft) await dropDraft(t, me.id);
+    if (draftId) await dropDraft(t, draftId, me.id);
     await t.insert(orderEvents).values({ orderId: order!.id, kind: "created", toStage: "design", userId: me.id });
     // Procurement is told about glass to be bought in, in the order's history and on the Overview.
     const toBuy = items.filter((i) => i.glassProcurement);

@@ -16,7 +16,7 @@ export default async function NewOrderPage() {
   if (!catalog.ok) return <LoadError message={catalog.error.error} />;
   return (
     <>
-      <PageHeader title="New order" description="The order code is created when you save. The DWG drawing and job card are made from the items." />
+      <PageHeader title="New order" description="The order code is created when you save. You can finish it later from Drafts. The DWG drawing and job card are made from the items." />
       <NewOrder catalog={catalog.data} vendors={vendors.ok ? vendors.data : []} staff={staff.ok ? staff.data.map((p) => p.name) : []} />
     </>
   );

@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { canEdit, canView, PAYMENT_TERM_LABELS, type Followup, type VendorDraft, type VendorListItem } from "@vawe/shared";
+import { DraftList } from "@/components/drafts";
 import { LoadError, NoAccess } from "@/components/no-access";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { PendingFrame, Tabs, UrlStateProvider } from "@/components/url-state";
 import { HealthBadge } from "@/components/vendors/vendor-bits";
 import { AddFollowupButton, FollowupList } from "@/components/vendors/followups";
-import { VendorDrafts } from "@/components/vendors/vendor-drafts";
 import { VendorSearch } from "@/components/vendors/vendor-search";
 import { VendorsOverview } from "@/components/vendors/vendors-overview";
 import { money, phone } from "@/lib/format";
@@ -115,7 +115,17 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
           </Card>
         )}
 
-        {tab === "drafts" && (kept && !kept.ok ? <LoadError message={kept.error.error} /> : <VendorDrafts drafts={drafts} />)}
+        {tab === "drafts" && (kept && !kept.ok ? <LoadError message={kept.error.error} /> : (
+          <DraftList
+            kind="vendor"
+            drafts={drafts.map(({ id, draft: { details: d }, updatedAt }) => ({
+              id,
+              name: d.firmName?.trim() || null,
+              about: [d.gstin, d.contact1Name, d.contact1Phone && phone(d.contact1Phone)].filter(Boolean).join(" · "),
+              updatedAt,
+            }))}
+          />
+        ))}
       </PendingFrame>
     </UrlStateProvider>
   );

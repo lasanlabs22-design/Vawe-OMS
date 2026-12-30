@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Plus, Search, Trash2 } from "lucide-react";
 import {
@@ -17,7 +17,8 @@ import {
 } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
 import { Alert, Button, Card, cx, Field, Input, Select } from "../ui";
-import { useKeptDraft } from "../kept-draft";
+import { LeaveDialog, NotKept } from "../drafts";
+import { useKeptDraft, type KeptDraft } from "../kept-draft";
 import { useUnsavedWarning } from "../unsaved-warning";
 
 type Draft = {
@@ -87,7 +88,7 @@ const fromDraft = (kept?: VendorDraft["draft"]): Draft => {
 };
 
 /** Edits `vendor`, or adds one: `draft` is then where the unsaved form is kept, with what it holds so far. */
-export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: VendorDetail; draft?: { id: string; draft?: VendorDraft["draft"] }; isAdmin: boolean; defaultRates: Rates }) {
+export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: VendorDetail; draft?: KeptDraft<VendorDraft["draft"]>; isAdmin: boolean; defaultRates: Rates }) {
   const router = useRouter();
   const [d, setD] = useState<Draft>(() => (vendor ? fromVendor(vendor) : fromDraft(draft?.draft)));
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -98,26 +99,10 @@ export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: 
   const [sameGstinOk, setSameGstinOk] = useState<string | null>(null);
   const [secondContact, setSecondContact] = useState(!!(d.contact2Name || d.contact2Phone || d.contact2Email || d.contact2Position || d.contact2Branches));
 
-  const draftPath = `/v1/vendor-drafts/${draft?.id}`;
+  const { rates, ...typed } = d;
   const isBlank = JSON.stringify(d) === JSON.stringify(fromVendor());
-  const { failed: notKept, settled } = useKeptDraft(
-    d,
-    (options) => {
-      const { rates, ...details } = d;
-      return isBlank ? api("DELETE", draftPath, undefined, options) : api("PUT", draftPath, { details, rates }, options);
-    },
-    !!draft,
-    busy,
-  );
-  useUnsavedWarning(d, busy || (!!draft && !notKept));
-  // The draft's own address, so a refresh or the browser's Back button opens it again.
-  useEffect(() => {
-    if (draft) window.history.replaceState(null, "", isBlank ? "/vendors/new" : `/vendors/new?draft=${draft.id}`);
-  }, [draft, isBlank]);
-  // The Vendors page may open before the last change is kept: load its Drafts again after.
-  useEffect(() => {
-    if (draft) return () => void settled().then(() => router.refresh());
-  }, []);
+  const { failed: notKept, settled, go, leave } = useKeptDraft("vendor", { kept: draft, value: { details: typed, rates }, isBlank, busy });
+  useUnsavedWarning(d, busy || !!draft);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const field = (k: keyof Draft) => ({
@@ -171,7 +156,7 @@ export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: 
     try {
       await settled();
       const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}${query}`, body) : await api<{ id: string }>("POST", `/v1/vendors${query}`, body);
-      router.push(`/vendors/${saved.id}`);
+      go(`/vendors/${saved.id}`);
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiFailure ? { message: e.message, field: e.body.field } : { message: "Couldn't save" });
@@ -208,6 +193,8 @@ export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: 
 
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
+      {notKept && <NotKept />}
+      <LeaveDialog kind="vendor" leave={leave} />
       {error && <Alert>{error.message}</Alert>}
 
       <Card className="p-5 sm:p-6">
@@ -364,7 +351,7 @@ export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: 
       </Card>
 
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-line bg-bg/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
-        <Button type="button" variant="secondary" onClick={() => router.back()}>
+        <Button type="button" variant="secondary" onClick={() => (draft ? leave.ask() : router.back())}>
           Cancel
         </Button>
         <Button type="submit" loading={busy}>
