@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
+let lastSent: Promise<unknown> = Promise.resolve();
+/** Resolves once the last change made in this tab is stored. Wait for it before loading a draft. */
+export const draftsKept = () => lastSent;
+
 /**
  * Keeps a new order or vendor that isn't saved yet on the person's own account, so a refresh, signing
  * out or another device doesn't lose it. `send` stores `value`. `on` is false when editing an existing
@@ -29,7 +33,7 @@ export function useKeptDraft(value: unknown, send: (options: { keepalive: boolea
           setFailed(true);
         },
       );
-      sending.current = Promise.all([sending.current, sent]);
+      sending.current = lastSent = Promise.all([sending.current, sent]);
     };
     const timer = setTimeout(keep, 300);
     pending.current = keep;
