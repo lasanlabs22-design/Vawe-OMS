@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderItemSchema } from "./business-schemas";
-import { defaultHingePosition, isDesignGlass, isFtc, measureEdges, profileHingeEligible, sizeIssues } from "./domain";
+import { defaultHingePosition, deliveryDays, isDesignGlass, isFtc, measureEdges, profileHingeEligible, sizeIssues } from "./domain";
 
 test("size limits: sliding 600 to 1200 mm wide, profile up to 600 mm, both up to 2950 mm high", () => {
   assert.deepEqual(sizeIssues("sliding", 900, 2400), []);
@@ -40,4 +40,15 @@ test("order items take 2 to 6 hinge holes", () => {
   const base = { orderType: "Profile Shutter", frameType: "45 MM", frameColour: "Black", glassType: "Clear Glass", widthMm: 450, heightMm: 2100, handlePosition: "Right", handleType: "G Handle", handleColour: "Black", divider: "No Divider", quantity: 1 };
   assert.ok(orderItemSchema.safeParse({ ...base, hingeHoles: 6 }).success);
   assert.ok(!orderItemSchema.safeParse({ ...base, hingeHoles: 7 }).success);
+});
+
+test("delivery takes 3 working days for profile shutters with everyday glass, else 10", () => {
+  const item = (family: "profile_shutter" | "sliding", glassGroup: "regular" | "fluted" | "laminate_glass" | "lacquered", glassType: string) => ({ family, glassGroup, glassType });
+  const plain = item("profile_shutter", "regular", "Black Tinted");
+  assert.equal(deliveryDays([plain]), 3);
+  assert.equal(deliveryDays([item("profile_shutter", "fluted", "Clear Fluted")]), 3);
+  assert.equal(deliveryDays([item("profile_shutter", "laminate_glass", "Laminate Glass")]), 10);
+  assert.equal(deliveryDays([item("profile_shutter", "fluted", "Etched Design")]), 10);
+  assert.equal(deliveryDays([item("sliding", "regular", "Black Tinted")]), 10);
+  assert.equal(deliveryDays([plain, item("profile_shutter", "lacquered", "Lacquered")]), 10);
 });

@@ -5,6 +5,7 @@ import { expenses, getDb, orderEvents, orderFiles, orderItems, orderReturns, ord
 import {
   cancelSchema,
   defaultHingePosition,
+  deliveryDays,
   estimate,
   estimatePreviewSchema,
   glassProcurementNote,
@@ -803,8 +804,7 @@ orderRoutes.post("/orders", edit, async (c) => {
         source: input.source,
         sourceDetail: input.sourceDetail ?? null,
         orderDate: input.orderDate,
-        // The workbook's rule: two working days after the order date, unless set.
-        expectedDelivery: input.expectedDelivery ?? addWorkdays(input.orderDate, 2),
+        expectedDelivery: input.expectedDelivery ?? addWorkdays(input.orderDate, deliveryDays(items)),
         urgent: input.urgent ?? false,
         notes: input.notes ?? null,
         createdBy: me.id,
@@ -887,7 +887,7 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       source: input.source,
       sourceDetail: input.sourceDetail ?? null,
       orderDate: input.orderDate,
-      expectedDelivery: input.expectedDelivery ?? existing.expectedDelivery,
+      expectedDelivery: input.expectedDelivery ?? addWorkdays(input.orderDate, deliveryDays(items ?? oldItems)),
       urgent: input.urgent ?? existing.urgent,
       notes: input.notes ?? null,
       updatedAt: new Date(),
