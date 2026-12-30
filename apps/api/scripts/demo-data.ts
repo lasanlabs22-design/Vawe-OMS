@@ -5,7 +5,7 @@
 //
 // Refuses to run against anything but localhost.
 import { parseArgs } from "node:util";
-import type { Catalog, InventoryItemView, OrderDetail } from "@vawe/shared";
+import { ORDER_CITIES, type Catalog, type InventoryItemView, type OrderDetail } from "@vawe/shared";
 
 const { values } = parseArgs({
   options: {
@@ -118,7 +118,7 @@ for (let i = 0; i < total; i++) {
     vendorId,
     customerName: pick(["Rahul", "Priya", "Arjun", "Meera", "Kiran", "Anita", "Suresh", "Divya"]) + " " + pick(["K", "R", "S", "M", "N"]),
     projectName: pick(["Villa", "Apartment", "Office", "Penthouse", "Studio"]) + " " + between(1, 40),
-    location: pick(["Whitefield", "HSR Layout", "Indiranagar", "Jayanagar", "Hebbal", "Sarjapur", "Electronic City"]),
+    location: pick(ORDER_CITIES),
     pmName: pick(["Anil", "Deepa", "Farhan", "Lakshmi"]),
     pmPhone: `98${between(10000000, 99999999)}`,
     source,

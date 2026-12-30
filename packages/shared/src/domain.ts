@@ -256,6 +256,21 @@ export function sourceDetailLabel(source: OrderSource, detail: string | null | u
   return SOURCE_DETAILS[source]?.find((d) => d.value === detail)?.label ?? detail;
 }
 
+/** Where the order is for. Saved in the order's `location`, which held free text before the list existed. */
+export const ORDER_CITIES = ["Bangalore", "Chennai", "Tirupati", "Hyderabad", "Mumbai", "Delhi"] as const;
+
+/** Who took the measurements. For the Vawe team the order also has the person's name. */
+export const MEASURER_TYPES = ["vendor", "vawe"] as const;
+export type MeasurerType = (typeof MEASURER_TYPES)[number];
+
+export const MEASURER_LABELS: Record<MeasurerType, string> = { vendor: "Vendor", vawe: "Vawe team member" };
+
+/** "Vendor", "Ravi (Vawe team)", or just the name on orders saved before the choice existed. */
+export function measuredByLabel(type: MeasurerType | null, name: string | null): string | null {
+  if (type === "vendor") return MEASURER_LABELS.vendor;
+  return type === "vawe" && name ? `${name} (Vawe team)` : name;
+}
+
 // ---------- Finance ----------
 
 export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer", "cheque"] as const;

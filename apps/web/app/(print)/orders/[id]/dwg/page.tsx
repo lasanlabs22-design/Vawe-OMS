@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { canView, itemExtras, type Company, type OrderDetail } from "@vawe/shared";
+import { canView, itemExtras, measuredByLabel, type Company, type OrderDetail } from "@vawe/shared";
 import { LogoMark, Wordmark } from "@/components/brand";
 import { NoAccess, LoadError } from "@/components/no-access";
 import { PrintBar } from "@/components/orders/print-bar";
@@ -23,6 +23,7 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
   if (!res.ok) return res.status === 404 ? notFound() : <LoadError message={res.error.error} />;
   const o = res.data;
   const orderTypes = [...new Set(o.items.map((i) => i.orderType))].join(", ");
+  const measuredBy = measuredByLabel(o.measuredByType, o.measuredBy);
 
   return (
     <>
@@ -69,10 +70,10 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
               <Th>Order type</Th>
               <Td>{orderTypes}</Td>
             </tr>
-            {(o.measuredBy || o.siteVisitDate) && (
+            {(measuredBy || o.siteVisitDate) && (
               <tr>
                 <Th>Measured by</Th>
-                <Td>{o.measuredBy ?? "—"}</Td>
+                <Td>{measuredBy ?? "—"}</Td>
                 <Th>Site visit</Th>
                 <Td>{o.siteVisitDate ? dayLong(o.siteVisitDate) : "—"}</Td>
               </tr>

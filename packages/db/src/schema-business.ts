@@ -7,6 +7,7 @@ import {
   GLASS_GROUPS,
   INVENTORY_CATEGORIES,
   INVENTORY_UNITS,
+  MEASURER_TYPES,
   MOVEMENT_KINDS,
   ORDER_FAMILIES,
   ORDER_SOURCES,
@@ -37,6 +38,7 @@ export const paymentTerms = pgEnum("payment_terms", PAYMENT_TERMS);
 export const followupStatus = pgEnum("followup_status", FOLLOWUP_STATUSES);
 export const orderStage = pgEnum("order_stage", ORDER_STAGES);
 export const orderSource = pgEnum("order_source", ORDER_SOURCES);
+export const measurerType = pgEnum("measurer_type", MEASURER_TYPES);
 export const paymentMethod = pgEnum("payment_method", PAYMENT_METHODS);
 export const expenseCategory = pgEnum("expense_category", EXPENSE_CATEGORIES);
 export const inventoryCategory = pgEnum("inventory_category", INVENTORY_CATEGORIES);
@@ -161,7 +163,8 @@ export const orders = pgTable(
     location: text("location"),
     pmName: text("pm_name"),
     pmPhone: text("pm_phone"),
-    // Who measured on site, and when the site visit was.
+    // Who measured on site (the vendor, or a Vawe team member by name), and when the site visit was.
+    measuredByType: measurerType("measured_by_type"),
     measuredBy: text("measured_by"),
     siteVisitDate: day("site_visit_date"),
     source: orderSource("source").notNull(),

@@ -5,6 +5,7 @@ import {
   GLASS_GROUPS,
   INVENTORY_CATEGORIES,
   INVENTORY_UNITS,
+  MEASURER_TYPES,
   MAX_SECTIONS,
   ORDER_FAMILIES,
   ORDER_SOURCES,
@@ -177,6 +178,8 @@ export const orderSchema = z.object({
   location: text(200),
   pmName: required("the project manager's name", 120),
   pmPhone: optionalPhone,
+  measuredByType: z.union([z.enum(MEASURER_TYPES), z.literal("").transform(() => null), z.null()]).optional(),
+  /** The Vawe team member's name. */
   measuredBy: text(120),
   siteVisitDate: optionalDay,
   source: z.enum(ORDER_SOURCES, { message: "Choose where the order came from" }),

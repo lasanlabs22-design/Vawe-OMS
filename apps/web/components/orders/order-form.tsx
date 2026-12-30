@@ -10,7 +10,10 @@ import {
   isDesignGlass,
   isFtc,
   MAX_SECTIONS,
+  MEASURER_LABELS,
+  MEASURER_TYPES,
   measureEdges,
+  ORDER_CITIES,
   ORDER_SOURCES,
   profileHingeEligible,
   sizeIssues,
@@ -20,6 +23,7 @@ import {
   STOCK_GLASS_MAX_MM,
   type Catalog,
   type Estimate,
+  type MeasurerType,
   type OrderDetail,
   type OrderSource,
 } from "@vawe/shared";
@@ -67,6 +71,8 @@ type ItemDraft = {
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
 // A frame colour that means "no profile", so never a handle colour.
 const NO_PROFILE = "No Profile Only Glass";
+/** The "Someone else" choice in the team member list. */
+const OTHER = "__other";
 
 function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): ItemDraft {
   const ot = catalog.orderTypes.find((o) => o.isActive)!;
@@ -106,7 +112,7 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
 /** What the size dialog or the glass dialog is asking about. */
 type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
-export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendors: VendorOption[]; order?: OrderDetail }) {
+export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail }) {
   const router = useRouter();
   const walkIn = vendors.find((v) => v.isWalkIn);
   const [vendorId, setVendorId] = useState(order?.vendorId ?? "");
@@ -117,6 +123,7 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     location: order?.location ?? "",
     pmName: order?.pmName ?? "",
     pmPhone: order?.pmPhone ?? "",
+    measuredByType: (order?.measuredByType ?? "") as MeasurerType | "",
     measuredBy: order?.measuredBy ?? "",
     siteVisitDate: order?.siteVisitDate ?? "",
     source: (order?.source ?? "") as OrderSource | "",
@@ -125,6 +132,11 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
     expectedDelivery: order?.expectedDelivery ?? "",
     notes: order?.notes ?? "",
   });
+  // The team member's name is typed when they aren't in the OMS.
+  const [typeMeasurer, setTypeMeasurer] = useState(order?.measuredByType === "vawe" && !staff.includes(order.measuredBy ?? ""));
+  // The name and site visit on an order saved before vendor / Vawe team was asked.
+  const oldMeasurer = order && !order.measuredByType ? order.measuredBy : null;
+  const oldSiteVisit = order && !order.measuredByType ? order.siteVisitDate : null;
   const [urgent, setUrgent] = useState(order?.urgent ?? false);
   // Item keys (and the field ids built from them) must match between the server render and the
   // browser, so the first ones are their positions; later ones come from a per-form counter.
@@ -342,8 +354,15 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
             <Field label="Project name" htmlFor="projectName" optional>
               <Input id="projectName" value={details.projectName} onChange={(e) => setD("projectName", e.target.value)} />
             </Field>
-            <Field label="Location" htmlFor="location" optional>
-              <Input id="location" value={details.location} onChange={(e) => setD("location", e.target.value)} />
+            <Field label="City" htmlFor="location" optional error={fieldError("location")}>
+              <Select id="location" value={details.location} onChange={(e) => setD("location", e.target.value)}>
+                <option value="">Choose…</option>
+                {/* An older order keeps the location typed on it until another is picked. */}
+                {order?.location && !ORDER_CITIES.some((c) => c === order.location) && <option>{order.location}</option>}
+                {ORDER_CITIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </Select>
             </Field>
             <Field label="Project manager" htmlFor="pmName" error={fieldError("pmName")}>
               <Input id="pmName" value={details.pmName} onChange={(e) => setD("pmName", e.target.value)} />
@@ -351,12 +370,48 @@ export function OrderForm({ catalog, vendors, order }: { catalog: Catalog; vendo
             <Field label="Project manager's number" htmlFor="pmPhone" optional error={fieldError("pmPhone")}>
               <Input id="pmPhone" type="tel" inputMode="tel" value={details.pmPhone} onChange={(e) => setD("pmPhone", e.target.value)} />
             </Field>
-            <Field label="Measurement taken by" htmlFor="measuredBy" optional>
-              <Input id="measuredBy" value={details.measuredBy} onChange={(e) => setD("measuredBy", e.target.value)} />
+            <Field label="Measurement taken by" htmlFor="measuredByType" optional error={fieldError("measuredByType")}>
+              <Select
+                id="measuredByType"
+                value={details.measuredByType}
+                onChange={(e) => {
+                  const type = e.target.value as MeasurerType | "";
+                  setDetails((d) => ({ ...d, measuredByType: type, measuredBy: type ? "" : (oldMeasurer ?? "") }));
+                  setTypeMeasurer(false);
+                }}
+              >
+                <option value="">{oldMeasurer ?? "Choose…"}</option>
+                {MEASURER_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {MEASURER_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
             </Field>
-            <Field label="Site visit date" htmlFor="siteVisitDate" optional error={fieldError("siteVisitDate")}>
-              <Input id="siteVisitDate" type="date" value={details.siteVisitDate} onChange={(e) => setD("siteVisitDate", e.target.value)} />
-            </Field>
+            {details.measuredByType === "vawe" && (
+              <Field label="Which team member?" htmlFor="measuredBy" error={fieldError("measuredBy")}>
+                <Select
+                  id="measuredBy"
+                  value={typeMeasurer ? OTHER : details.measuredBy}
+                  onChange={(e) => {
+                    setTypeMeasurer(e.target.value === OTHER);
+                    setD("measuredBy", e.target.value === OTHER ? "" : e.target.value);
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {[...new Set(staff)].map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                  <option value={OTHER}>Someone else (enter name)</option>
+                </Select>
+                {typeMeasurer && <Input className="mt-2" aria-label="Team member's name" placeholder="Enter their name" maxLength={120} value={details.measuredBy} onChange={(e) => setD("measuredBy", e.target.value)} />}
+              </Field>
+            )}
+            {(details.measuredByType === "vawe" || (!details.measuredByType && oldSiteVisit)) && (
+              <Field label="Site visit date" htmlFor="siteVisitDate" optional error={fieldError("siteVisitDate")}>
+                <Input id="siteVisitDate" type="date" value={details.siteVisitDate} onChange={(e) => setD("siteVisitDate", e.target.value)} />
+              </Field>
+            )}
             <Field label="Order date" htmlFor="orderDate">
               <Input id="orderDate" type="date" value={details.orderDate} onChange={(e) => setD("orderDate", e.target.value)} />
             </Field>

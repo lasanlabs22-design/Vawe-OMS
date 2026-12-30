@@ -38,7 +38,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           <Detail label="Firm" value={s.vendorName} />
           <Detail label="Customer" value={person(s.customerName, s.customerPhone)} />
           <Detail label="Project" value={s.projectName} />
-          <Detail label="Location" value={s.location} />
+          <Detail label="City" value={s.location} />
           <Detail label="Project manager" value={person(s.pmName, s.pmPhone)} />
           <Detail label="Came from" value={[SOURCE_LABELS[s.source], sourceDetailLabel(s.source, s.sourceDetail)].filter(Boolean).join(" · ")} />
           <Detail label="Ordered" value={dayLong(s.orderDate)} />
