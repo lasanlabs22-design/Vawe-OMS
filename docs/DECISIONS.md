@@ -33,7 +33,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Drafts on the Overview (client request, Dec 2026) | A card for unfinished orders and one for vendors, with how many there are and the latest one. Each opens that Drafts tab. Shown only when the person has some, and only their own |
 | Deleting a category | Deletes its items too, asking first if sizes or pictures were entered. An order always has at least one |
 | Item quantity | "No. of shutters" |
-| Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
+| Handle colour | Removed on 30 Dec 2026: the client doesn't need it. Orders, job cards and shares show only the handle type and position, the live view draws the handle in the frame colour, and materials count handles by type. The colours already saved stay in the database until an order's items are edited, but aren't shown |
 | Order value in reports | Before GST, cancelled orders excluded |
 | Dashboard cards (client request, 8 Dec) | Always shown on Overview: overall orders received vs pending, new orders, awaiting DWG confirmation, awaiting estimation, in queue for production, delayed, urgent, ready to dispatch, product level order view. The seven earlier cards (where orders are, production flow, delivery promise, on hold for procurement, waiting longest, what's being made, order intake) are widgets, saved per person like the other pages |
 | New orders | Placed in the last 7 days, today included, against the 7 days before |

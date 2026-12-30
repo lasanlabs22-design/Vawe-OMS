@@ -174,7 +174,6 @@ export interface OrderItemView {
   heightMm: number;
   handlePosition: string;
   handleType: string;
-  handleColour: string;
   divider: string;
   hingeHoles: number;
   quantity: number;
@@ -211,7 +210,6 @@ export type OrderShareItem = Pick<
   | "heightMm"
   | "handlePosition"
   | "handleType"
-  | "handleColour"
   | "divider"
   | "hingeHoles"
   | "quantity"

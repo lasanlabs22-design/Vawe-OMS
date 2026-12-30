@@ -552,7 +552,6 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
     const glass = pick(catalog.glassTypes, it.glassType, "glass type", row);
     pick(catalog.handlePositions, it.handlePosition, "handle position", row);
     pick(ot.handleTypes, it.handleType, `handle type for ${ot.name}`, row);
-    pick(catalog.frameColours, it.handleColour, "handle colour", row);
     pick(catalog.dividers, it.divider, "divider", row);
 
     // Rules carried over from the workbook's validation.
@@ -716,7 +715,8 @@ async function writeItems(db: Db, orderId: string, items: ResolvedItem[], est: E
       heightMm: it.heightMm,
       handlePosition: it.handlePosition,
       handleType: it.handleType,
-      handleColour: it.handleColour,
+      // No longer asked for; the column stays for the orders that had one.
+      handleColour: it.frameColour,
       divider: it.divider,
       hingeHoles: it.hingeHoles,
       quantity: it.quantity,
@@ -927,7 +927,6 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       `glass type:${i.glassType}`,
       `handle position:${i.handlePosition}`,
       `handle type for ${i.orderType}:${i.handleType}`,
-      `handle colour:${i.handleColour}`,
       `divider:${i.divider}`,
       ...(i.sections ?? []).map((s) => `glass type:${s}`),
     ]),
@@ -992,7 +991,6 @@ function itemKey(i: OrderItemData | typeof orderItems.$inferSelect) {
     Number(i.heightMm),
     i.handlePosition,
     i.handleType,
-    i.handleColour,
     i.divider,
     Number(i.hingeHoles),
     Number(i.quantity),

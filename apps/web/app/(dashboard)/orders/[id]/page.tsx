@@ -185,7 +185,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <Spec label={it.family === "sliding" ? "Sliders" : "Shutters"} value={`${it.quantity} · ${number(it.sqft, 1)} sq ft`} />
                   <Spec label="Profile" value={[it.frameType, it.frameColour].filter(Boolean).join(" ")} />
                   <Spec label="Glass" value={`${it.glassType}${it.glassProcurement ? ", to be procured" : ""}`} />
-                  <Spec label="Handle" value={`${it.handleType} ${it.handleColour} · ${it.handlePosition}`} />
+                  <Spec label="Handle" value={`${it.handleType} · ${it.handlePosition}`} />
                   {itemExtras(it).map((e) => (
                     <Spec key={e.label} label={e.label} value={e.value} />
                   ))}
