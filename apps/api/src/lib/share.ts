@@ -49,7 +49,6 @@ export function toShare(o: OrderDetail): OrderShare {
       heightMm: i.heightMm,
       handlePosition: i.handlePosition,
       handleType: i.handleType,
-      handleColour: i.handleColour,
       divider: i.divider,
       hingeHoles: i.hingeHoles,
       quantity: i.quantity,
@@ -91,7 +90,7 @@ export function shareMessage(s: OrderShare, url: string): string {
       `${i.widthMm} × ${i.heightMm} mm · Qty ${i.quantity}`,
       `Profile: ${[i.frameType, i.frameColour].filter(Boolean).join(" ")}`,
       `Glass: ${i.glassType}`,
-      `Handle: ${i.handleType} ${i.handleColour} (${i.handlePosition})`,
+      `Handle: ${i.handleType} (${i.handlePosition})`,
       ...itemExtras(i).map((e) => `${e.label}: ${e.value}`),
     ].join("\n"),
   );

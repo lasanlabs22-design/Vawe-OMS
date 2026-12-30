@@ -54,7 +54,6 @@ type ItemDraft = {
   heightMm: string;
   handlePosition: string;
   handleType: string;
-  handleColour: string;
   divider: string;
   hingeHoles: string;
   quantity: string;
@@ -78,7 +77,7 @@ type ItemDraft = {
 type Category = { key: number; orderType: string; glass: string[] };
 
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
-// A frame colour that means "no profile", so never a handle colour.
+// A frame colour that means "no profile", so never a new item's first choice.
 const NO_PROFILE = "No Profile Only Glass";
 /** The "Someone else" choice in the team member list. */
 const OTHER = "__other";
@@ -92,7 +91,6 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     orderType: ot?.name ?? "",
     frameType: firstFrameType(catalog),
     frameColour: colour,
-    handleColour: colour,
     glassType: "",
     widthMm: "",
     heightMm: "",
@@ -171,7 +169,6 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           heightMm: String(i.heightMm),
           handlePosition: i.handlePosition,
           handleType: i.handleType,
-          handleColour: i.handleColour,
           divider: i.divider,
           hingeHoles: String(i.hingeHoles),
           quantity: String(i.quantity),
@@ -237,8 +234,6 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
         if (patch.orderType && ot && !ot.handleTypes.some((h) => h.name === next.handleType)) next.handleType = ot.handleTypes.find((h) => h.isActive)?.name ?? "";
         // FTC Sliding has no frame type; the others need one again.
         if (patch.orderType) next.frameType = frameTypeFor(next.orderType, next.frameType || firstFrameType(catalog));
-        // The handle colour follows the frame colour until it's chosen separately.
-        if (patch.frameColour && it.handleColour === it.frameColour && patch.frameColour !== NO_PROFILE) next.handleColour = patch.frameColour;
         // The workbook's rules, applied as you type.
         if (["top", "bottom"].includes(next.handlePosition.toLowerCase())) next.divider = "No Divider";
         if (ot?.family === "sliding" && !SLIDING_DIVIDERS.includes(next.divider)) next.divider = "No Divider";
@@ -726,15 +721,6 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                         ))}
                       </Select>
                     </Field>
-                    <Field label="Handle colour" htmlFor={id("hc")}>
-                      <Select id={id("hc")} value={it.handleColour} onChange={(e) => updateItem(it.key, { handleColour: e.target.value })}>
-                        {opts(catalog.frameColours, it.handleColour)
-                          .filter((o) => o.name !== NO_PROFILE || o.name === it.handleColour)
-                          .map((o) => (
-                            <option key={o.id}>{o.name}</option>
-                          ))}
-                      </Select>
-                    </Field>
                     {sliding ? (
                       yesNo("hasLock", "Lock")
                     ) : (
@@ -891,7 +877,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                 </div>
               </fieldset>
               {w > 0 && h > 0 && ot && it.glassType && (
-                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, handleColour: it.handleColour, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition }} />
+                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition }} />
               )}
             </Card>
           );

@@ -154,7 +154,7 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
                   {it.glassProcurement && " (to be procured)"}
                 </p>
                 <p>
-                  <b>Handle type:</b> {it.handleType} {it.handleColour} ({it.handlePosition})
+                  <b>Handle type:</b> {it.handleType} ({it.handlePosition})
                 </p>
                 {itemExtras(it).map((e) => (
                   <p key={e.label}>

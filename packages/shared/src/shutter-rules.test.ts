@@ -42,7 +42,7 @@ test("FTC and design glass are recognised by name", () => {
 });
 
 test("order items take 2 to 6 hinge holes", () => {
-  const base = { orderType: "Profile Shutter", frameType: "45 MM", frameColour: "Black", glassType: "Clear Glass", widthMm: 450, heightMm: 2100, handlePosition: "Right", handleType: "G Handle", handleColour: "Black", divider: "No Divider", quantity: 1 };
+  const base = { orderType: "Profile Shutter", frameType: "45 MM", frameColour: "Black", glassType: "Clear Glass", widthMm: 450, heightMm: 2100, handlePosition: "Right", handleType: "G Handle", divider: "No Divider", quantity: 1 };
   assert.ok(orderItemSchema.safeParse({ ...base, hingeHoles: 6 }).success);
   assert.ok(!orderItemSchema.safeParse({ ...base, hingeHoles: 7 }).success);
 });

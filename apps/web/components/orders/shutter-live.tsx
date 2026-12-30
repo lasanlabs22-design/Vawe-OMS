@@ -7,7 +7,7 @@ import { dwgLayout, type DwgBox, type Edge, type Rect, type SketchItem } from ".
 
 // A coloured view of one item for the order form. Its layout is the DWG drawing's (dwgLayout in
 // shutter-sketch.tsx): the same box, handle bar, hinge circles, divider lines and sliding boxes, so
-// the two always match. On top it shows the chosen finishes: frame and handle colours from the
+// the two always match. On top it shows the chosen finishes: frame colours from the
 // client's profile board and glass as the Vawe website's studios draw it (Desktop\Lasan Labs\Lasan
 // Closed Projects\Vawe). Each part animates in when its field changes; Play swings the shutter open
 // on its hinge edge (sliding panels glide aside).
@@ -16,14 +16,13 @@ export interface LiveItem extends SketchItem {
   frameType: string;
   frameColour: string;
   glassType: string;
-  handleColour: string;
 }
 
 // ---------- Finishes ----------
 
 type Ramp = readonly [deep: string, base: string, light: string, shine: string];
 
-// Frame and handle colours. "Champion" is the workbook's spelling of Champagne.
+// Frame colours. "Champion" is the workbook's spelling of Champagne.
 const METALS: Record<string, Ramp> = {
   black: ["#0d0d0f", "#232326", "#3a3b3f", "#5c5d62"],
   "brush gold": ["#5a4826", "#8a7444", "#b49c68", "#ddc99a"],
@@ -249,7 +248,6 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
     <svg viewBox={`0 0 ${W} ${H}`} className="block h-full w-full overflow-visible" aria-hidden>
       <defs>
         <MetalGradients id={`${id}-f`} ramp={metal(bare ? "aluminum" : item.frameColour)} />
-        <MetalGradients id={`${id}-h`} ramp={metal(item.handleColour)} />
         <linearGradient id={`${id}-gloss`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0.25" stopColor="#fff" stopOpacity="0" />
           <stop offset="0.4" stopColor="#fff" stopOpacity="0.2" />
@@ -302,7 +300,7 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
         <rect x={0} y={0} width={W} height={H} fill="none" stroke="#9fb7bb" strokeWidth={Math.max(0.6, px(0.8))} />
       )}
 
-      {/* The handle bar where the DWG draws it, the width of its outlined bar, in the handle colour */}
+      {/* The handle bar where the DWG draws it, the width of its outlined bar, in the frame colour */}
       {handle && (
         <rect
           key={`${item.handlePosition}|${item.handleType}`}
@@ -311,7 +309,7 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
           width={handle.width + 3}
           height={handle.height + 3}
           rx={1}
-          fill={`url(#${id}-h-${handle.height > handle.width ? "x" : "y"})`}
+          fill={handle.height > handle.width ? fx : fy}
           stroke="#000"
           strokeOpacity={0.3}
           strokeWidth={Math.max(0.3, px(0.6))}
@@ -375,7 +373,7 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
   const qty = Math.max(1, Math.round(item.quantity) || 1);
   const noHandle = /no handle/i.test(item.handleType);
   const frame = [item.frameType, item.frameColour].filter(Boolean).join(" · ");
-  const summary = `${frame} · ${item.glassType} · ${item.handleType} (${item.handleColour}, ${item.handlePosition})`;
+  const summary = `${frame} · ${item.glassType} · ${item.handleType} (${item.handlePosition})`;
 
   return (
     <section className="mt-4 overflow-hidden rounded-xl border border-line" aria-label="Live view">
@@ -428,7 +426,7 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
       <dl className="flex flex-wrap gap-x-5 gap-y-1.5 px-3 py-2.5 text-[12px]">
         <Spec label="Frame" swatch={noProfile(item.frameColour) ? undefined : metal(item.frameColour)[1]} value={noProfile(item.frameColour) ? "No profile, glass only" : frame} />
         <Spec label="Glass" swatch={glassSwatch(item.glassType)} value={item.glassType} />
-        <Spec label="Handle" swatch={noHandle ? undefined : metal(item.handleColour)[1]} value={noHandle ? "No handle" : `${item.handleType} · ${item.handleColour} · ${item.handlePosition}`} />
+        <Spec label="Handle" value={noHandle ? "No handle" : `${item.handleType} · ${item.handlePosition}`} />
         {(!sliding || !/no divider/i.test(item.divider)) && <Spec label="Divider" value={item.divider} />}
         {!sliding && <Spec label="Hinges" value={`${item.hingeHoles}${layout.hingeEdge ? ` · ${layout.hingeEdge}` : ""}`} />}
       </dl>
