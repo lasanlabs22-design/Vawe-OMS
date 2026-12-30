@@ -64,6 +64,16 @@ export const isFtc = (orderType: string) => /\bftc\b/i.test(orderType);
 /** Decorative glass that needs a reference picture (etched design, digital print, pattern). */
 export const isDesignGlass = (glassType: string) => /etched|digital print|pattern/i.test(glassType);
 
+/**
+ * Working days to deliver an order with no date set. Profile shutters with everyday glass take 3; sliding
+ * shutters and special glass (laminate, lacquered, printed, cane, etched, pattern) take 7 to 10, counted
+ * as 10. The slowest item decides.
+ */
+export function deliveryDays(items: { family: OrderFamily; glassGroup: GlassGroup; glassType: string }[]): 3 | 10 {
+  const quick = items.every((i) => i.family === "profile_shutter" && ["regular", "fluted", "none"].includes(i.glassGroup) && !isDesignGlass(i.glassType));
+  return quick ? 3 : 10;
+}
+
 /** Glass in stock is 8 ft × 4 ft or 8 ft × 6 ft: anything taller has to be bought in. */
 export const STOCK_GLASS_MAX_MM = 2438;
 

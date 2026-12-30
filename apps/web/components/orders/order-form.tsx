@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Copy, PackageSearch, Plus, Trash2 } from "lucide-react";
 import {
   defaultHingePosition,
+  deliveryDays,
   HINGE_HOLE_OPTIONS,
   HINGE_POSITIONS,
   isDesignGlass,
@@ -290,6 +291,8 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
     }
   }
 
+  const days = deliveryDays(items.map((i) => ({ family: typeOf(i.orderType)?.family ?? "profile_shutter", glassGroup: glassOf(i.glassType)?.glassGroup ?? "regular", glassType: i.glassType })));
+  const deliveryHint = days === 3 ? "Blank: 3 working days after the order date" : "Blank: 10 working days after the order date (sliding shutters and special glass take 7 to 10)";
   const shutters = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
   const sourceDetails = details.source ? SOURCE_DETAILS[details.source] : undefined;
   const itemError = (i: number) => (error?.field === `items.${i}` || error?.field?.startsWith(`items.${i}.`) ? error.message : null);
@@ -415,7 +418,7 @@ export function OrderForm({ catalog, vendors, staff, order }: { catalog: Catalog
             <Field label="Order date" htmlFor="orderDate">
               <Input id="orderDate" type="date" value={details.orderDate} onChange={(e) => setD("orderDate", e.target.value)} />
             </Field>
-            <Field label="Expected delivery" htmlFor="expectedDelivery" optional hint="Blank: 2 working days after the order date">
+            <Field label="Expected delivery" htmlFor="expectedDelivery" optional hint={deliveryHint}>
               <Input id="expectedDelivery" type="date" value={details.expectedDelivery} min={details.orderDate} onChange={(e) => setD("expectedDelivery", e.target.value)} />
             </Field>
             <label className="flex cursor-pointer items-start gap-3 sm:col-span-2">

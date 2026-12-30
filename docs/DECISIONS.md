@@ -24,7 +24,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Procurement hold | A flag on the order at any stage before dispatch. The stage stays the same; a held order can't move forward within production until it's released |
 | Stages per order or per item | Per order |
 | Editing | Details can change any time. Items and vendor only before production; the estimate is then recalculated |
-| Expected delivery | The workbook's rule (2 working days after the order date, Sundays off) unless set on the order |
+| Expected delivery | Unless set on the order (client request, Dec 2026, replacing the workbook's 2 days): 3 working days after the order date for profile shutters with everyday glass (tinted, clear, frosted, fluted, mirror). 7 to 10 for any sliding shutter or special glass (laminate glass, laminate insertion, lacquered, digital print, cane, etched, pattern), saved as the 10th day so an order isn't delayed while within the range. Sundays off, and the slowest item decides. Clearing the date on an existing order works it out again; changing its items alone doesn't |
 | Order code | `VW-YYMM-0001`, numbered per month |
 | City (client request, Dec 2026) | A dropdown in place of the free-text Location, still optional: Bangalore, Chennai, Tirupati, Hyderabad, Mumbai, Delhi. Older orders keep the location typed on them until a city is picked |
 | Item quantity | "No. of shutters" |
