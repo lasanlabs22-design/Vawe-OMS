@@ -16,7 +16,8 @@ import {
   isDesignGlass,
   isFtcSliding,
   materialUsage,
-  measureEdges,
+  hingeIssue,
+  hingeSpan,
   noteSchema,
   orderDraftSchema,
   ORDER_CITIES,
@@ -583,14 +584,12 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
       const hinge = it.hingePosition ?? defaultHingePosition(it.handlePosition);
       if (!(HINGE_POSITIONS as readonly string[]).includes(hinge)) fail(400, `Item ${row}: choose the hinge position`, field);
       if (hinge.toLowerCase() === pos) fail(400, `Item ${row}: the hinges can't be on the same side as the handle`, field);
-      const edges = measureEdges(hinge);
       out.hingePosition = hinge;
-      if (it.hingeHoles > 2) {
-        if (!it.hingeFrom || !edges.includes(it.hingeFrom)) fail(400, `Item ${row}: with more than 2 hinges, say if they're measured from the ${edges[0]!.toLowerCase()} or ${edges[1]!.toLowerCase()}`, field);
-        if (!it.hingeMeasure) fail(400, `Item ${row}: enter the hinge measurement`, field);
-      } else {
-        out.hingeFrom = out.hingeMeasure = null;
-      }
+      // Asked for with more than 2 hinges; with 2 they may be left out.
+      out.hingePoints = it.hingePoints?.length || it.hingeHoles > 2 ? (it.hingePoints ?? []) : null;
+      const wrong = out.hingePoints && hingeIssue(out.hingePoints, it.hingeHoles, hinge, hingeSpan(hinge, it.widthMm, it.heightMm));
+      if (wrong) fail(400, `Item ${row}: ${wrong}`, field);
+      out.hingeFrom = out.hingeMeasure = null;
       if (div !== "no divider") {
         if (!it.dividerFrom || !["Top", "Bottom"].includes(it.dividerFrom)) fail(400, `Item ${row}: say if the divider is measured from the top or bottom`, field);
         if (!it.dividerMeasure) fail(400, `Item ${row}: enter the divider measurement`, field);
@@ -602,7 +601,7 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
       out.sections = null;
       out.measurementFileId = out.designFileId = null;
     } else {
-      out.hingePosition = out.profileHinge = out.hingeFrom = out.hingeMeasure = out.dividerFrom = out.dividerMeasure = null;
+      out.hingePosition = out.profileHinge = out.hingePoints = out.hingeFrom = out.hingeMeasure = out.dividerFrom = out.dividerMeasure = null;
       // The design's sections, each with its insert material (any glass type). Asked once a design is uploaded.
       if (it.designFileId) {
         const sections = it.sections?.length ? it.sections : [glass.name];
@@ -726,6 +725,7 @@ async function writeItems(db: Db, orderId: string, items: ResolvedItem[], est: E
       hasLock: it.hasLock,
       hingePosition: it.hingePosition ?? null,
       profileHinge: it.profileHinge ?? null,
+      hingePoints: it.hingePoints ?? null,
       hingeFrom: it.hingeFrom ?? null,
       hingeMeasure: it.hingeMeasure ?? null,
       dividerFrom: it.dividerFrom ?? null,
@@ -998,6 +998,7 @@ function itemKey(i: OrderItemData | typeof orderItems.$inferSelect) {
     i.hasLock,
     i.hingePosition ?? defaultHingePosition(i.handlePosition),
     i.profileHinge ?? false,
+    i.hingePoints ?? null,
     i.hingeFrom ?? null,
     i.hingeMeasure ?? null,
     i.dividerFrom ?? null,

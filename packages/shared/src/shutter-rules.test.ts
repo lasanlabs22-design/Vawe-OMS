@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderItemSchema } from "./business-schemas";
-import { defaultHingePosition, deliveryDays, frameTypeFor, isDesignGlass, isFtc, measureEdges, profileHingeEligible, sizeIssues } from "./domain";
+import type { OrderShareItem } from "./business-types";
+import { defaultHingePosition, deliveryDays, frameTypeFor, hingeIssue, hingeSpan, isDesignGlass, isFtc, measureEdges, placeHinges, profileHingeEligible, sizeIssues } from "./domain";
+import { itemExtras } from "./item-text";
 
 test("size limits: sliding 600 to 1200 mm wide, profile up to 600 mm, both up to 2950 mm high", () => {
   assert.deepEqual(sizeIssues("sliding", 900, 2400), []);
@@ -18,6 +20,41 @@ test("hinges default to the side across from the handle", () => {
   assert.equal(defaultHingePosition("Top"), "Bottom");
   assert.deepEqual(measureEdges("Left"), ["Top", "Bottom"]);
   assert.deepEqual(measureEdges("Top"), ["Left", "Right"]);
+});
+
+test("every hinge needs a place inside the shutter, in order", () => {
+  assert.equal(hingeSpan("Left", 450, 2100), 2100);
+  assert.equal(hingeSpan("Top", 450, 2100), 450);
+  assert.equal(hingeIssue([100, 1050, 2000], 3, "Left", 2100), null);
+  assert.match(hingeIssue([100, null, 2000], 3, "Left", 2100)!, /hinge 2 is from the top or bottom/);
+  assert.match(hingeIssue([100, 2000], 3, "Left", 2100)!, /hinge 3 is from/);
+  assert.match(hingeIssue([100, 2100], 2, "Left", 2100)!, /hinge 2 is outside the shutter, which is 2100 mm high/);
+  assert.match(hingeIssue([300, 200], 2, "Top", 450)!, /hinge 2 must be to the right of hinge 1/);
+  assert.match(hingeIssue([100, 200, 300], 2, "Left", 2100)!, /more hinge measurements/);
+});
+
+test("hinges are placed from the top, the bottom and hinge to hinge", () => {
+  assert.deepEqual(placeHinges(100, 100, [null, null, null], "Left", 2100), { points: [100, 733, 1367, 2000], between: [633, 634, 633] });
+  assert.deepEqual(placeHinges(100, 150, [600, null, null], "Left", 2100), { points: [100, 700, 1325, 1950], between: [600, 625, 625] });
+  assert.deepEqual(placeHinges(100, 150, [600, 600, 650], "Left", 2100), { points: [100, 700, 1300, 1950], between: [600, 600, 650] });
+  assert.deepEqual(placeHinges(60, 60, [null], "Top", 450), { points: [60, 390], between: [330] });
+  const issue = (...a: Parameters<typeof placeHinges>) => (placeHinges(...a) as { issue: string }).issue;
+  assert.match(issue(null, 100, [null], "Left", 2100), /1st hinge is from the top/);
+  assert.match(issue(100, null, [null], "Left", 2100), /last hinge is from the bottom/);
+  assert.match(issue(100, 100, [600, 600], "Left", 2100), /add up to 1400 mm, but the shutter is 2100 mm high/);
+  assert.match(issue(1200, 1000, [null], "Left", 2100), /add up to 2200 mm/);
+  assert.match(issue(0, 100, [null], "Left", 2100), /more than 0/);
+});
+
+test("hinges are written from both edges and hinge to hinge", () => {
+  const item = { family: "profile_shutter", hingePosition: "Left", hingeHoles: 3, hingePoints: [100, 700, 1200], widthMm: 300, heightMm: 1300, hingeMeasure: null, hingeFrom: null, profileHinge: null, divider: "No Divider", dividerMeasure: null, toughened: false } as OrderShareItem;
+  const text = Object.fromEntries(itemExtras(item).map((e) => [e.label, e.value]));
+  assert.equal(text["1st hinge from top"], "100 mm");
+  assert.equal(text["Hinge to hinge"], "600, 500 mm");
+  assert.equal(text["Last hinge from bottom"], "100 mm");
+  const old = itemExtras({ ...item, hingePoints: null, hingeFrom: "Top", hingeMeasure: "100, 700" });
+  assert.equal(old[0]!.value, "3, left side (100, 700 from top)");
+  assert.ok(!old.some((e) => e.label === "Hinge to hinge"));
 });
 
 test("profile hinge applies to 20 mm, air and pin hinge profiles only", () => {

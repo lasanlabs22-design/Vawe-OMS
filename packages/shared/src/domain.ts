@@ -50,9 +50,48 @@ export function defaultHingePosition(handlePosition: string): string {
   return "Left";
 }
 
-/** Extra hinges and dividers are placed by a measurement taken from one edge: top or bottom along a side, left or right along the top or bottom. */
+/** The edges hinges and dividers are measured from: top or bottom along a side, left or right along the top or bottom. */
 export function measureEdges(hingePosition: string): [string, string] {
   return /^(top|bottom)$/i.test(hingePosition.trim()) ? ["Left", "Right"] : ["Top", "Bottom"];
+}
+
+/** The length hinges are measured along: the height, or the width for hinges on the top or bottom. */
+export const hingeSpan = (hingePosition: string, widthMm: number, heightMm: number) => (measureEdges(hingePosition)[0] === "Left" ? widthMm : heightMm);
+
+/** What's wrong with where the hinges go (mm from the top or left edge, hinge 1 first; null is not entered yet), if anything. */
+export function hingeIssue(points: (number | null)[], holes: number, hingePosition: string, span: number): string | null {
+  const [first, last] = measureEdges(hingePosition).map((e) => e.toLowerCase());
+  const wide = first === "left";
+  for (let i = 0; i < holes; i++) {
+    const p = points[i];
+    if (p === null || p === undefined) return `enter how far hinge ${i + 1} is from the ${first} or ${last}`;
+    if (!Number.isInteger(p)) return `enter hinge ${i + 1} in whole mm`;
+    if (p <= 0 || p >= span) return `hinge ${i + 1} is outside the shutter, which is ${span} mm ${wide ? "wide" : "high"}`;
+    if (i > 0 && p <= points[i - 1]!) return `hinge ${i + 1} must be ${wide ? "to the right of" : "below"} hinge ${i}`;
+  }
+  return points.length > holes ? "there are more hinge measurements than hinges" : null;
+}
+
+/**
+ * The hinges' places (mm from the top or left edge) from what's measured: the edge to the first hinge, the
+ * last hinge to the other edge, and hinge to hinge. Distances between hinges left empty share the rest evenly.
+ */
+export function placeHinges(start: number | null, end: number | null, between: (number | null)[], hingePosition: string, span: number): { points: number[]; between: number[] } | { issue: string } {
+  const [first, last] = measureEdges(hingePosition).map((e) => e.toLowerCase());
+  if (start === null) return { issue: `enter how far the 1st hinge is from the ${first}` };
+  if (end === null) return { issue: `enter how far the last hinge is from the ${last}` };
+  const typed = [start, end, ...between.filter((b) => b !== null)];
+  if (typed.some((v) => !Number.isInteger(v) || v <= 0)) return { issue: "hinge measurements must be whole mm, more than 0" };
+  const sum = typed.reduce((s, v) => s + v, 0);
+  const empty = between.filter((b) => b === null).length;
+  const rest = span - sum;
+  const size = `the shutter is ${span} mm ${first === "left" ? "wide" : "high"}`;
+  if (empty ? rest < empty : rest !== 0) return { issue: `the hinge measurements add up to ${sum} mm, but ${size}` };
+  let n = 0;
+  const gaps = between.map((b) => b ?? Math.round((++n * rest) / empty) - Math.round(((n - 1) * rest) / empty));
+  const points = [start];
+  for (const g of gaps) points.push(points[points.length - 1]! + g);
+  return { points, between: gaps };
 }
 
 /** Hinges are supplied only with 20 mm (and 20 mm CNC) profiles, and with air and pin hinge profiles. */

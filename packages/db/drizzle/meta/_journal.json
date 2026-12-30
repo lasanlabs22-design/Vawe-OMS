@@ -134,6 +134,13 @@
       "when": 1798622711871,
       "tag": "0018_smiling_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798627812072,
+      "tag": "0019_groovy_eternals",
+      "breakpoints": true
     }
   ]
 }

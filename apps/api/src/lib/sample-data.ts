@@ -24,7 +24,6 @@ import {
   defaultHingePosition,
   isDesignGlass,
   isFtc,
-  measureEdges,
   ORDER_CITIES,
   PAYMENT_TERM_DAYS,
   type Catalog,
@@ -152,20 +151,21 @@ async function create(db: Db, api: Call): Promise<void> {
     const hingeHoles = rand() < 0.6 ? 2 : between(3, 4);
     const divider = rand() < 0.7 ? noDivider : pick(active(catalog.dividers, ["Single Center Line", "Double Center Line"])).name;
     const colour = pick(colours).name;
+    const heightMm = between(700, 2400);
     return {
       orderType: profileType.name,
       frameType: pick(active(catalog.frameTypes, ["45 MM", "20 MM", "20 MM CNC", "50 MM Bella", "55 MM Leather"])).name,
       frameColour: colour,
       glassType: pick(profileGlass).name,
       widthMm: between(380, 600),
-      heightMm: between(700, 2400),
+      heightMm,
       handlePosition,
       handleType: pick(active(profileType.handleTypes)).name,
       divider,
       hingeHoles,
       quantity: between(1, 6),
       hingePosition,
-      ...(hingeHoles > 2 ? { hingeFrom: measureEdges(hingePosition)[0], hingeMeasure: "100 mm, then every 600 mm" } : {}),
+      ...(hingeHoles > 2 ? { hingePoints: Array.from({ length: hingeHoles }, (_, i) => Math.round(100 + (i * (heightMm - 200)) / (hingeHoles - 1))) } : {}),
       ...(divider !== noDivider ? { dividerFrom: "Top", dividerMeasure: "1050 mm" } : {}),
     };
   }

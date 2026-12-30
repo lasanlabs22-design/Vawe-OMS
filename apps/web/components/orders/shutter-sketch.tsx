@@ -1,4 +1,4 @@
-import type { OrderFamily } from "@vawe/shared";
+import { hingeSpan, type OrderFamily } from "@vawe/shared";
 
 // The DWG drawing of one item, drawn the way the workbook's macros draw it (modShapes and
 // modWorkSheet in "Vawe - DWG File.xlsm"). Units are Excel points; `scale` turns them into px.
@@ -7,7 +7,8 @@ import type { OrderFamily } from "@vawe/shared";
 // shutter, 200 pt for a sliding box. Everything else follows the macros:
 //   profile shutter  a 5 pt handle bar on the handle side; hinge circles centred on the opposite
 //                    edge (first 30 in, last 40 in, the rest evenly between); divider lines at the
-//                    macros' offsets; "Qty n" inside only when there is no divider
+//                    macros' offsets; "Qty n" inside only when there is no divider. Hinges with
+//                    measurements sit at their real places, with the distances written beside them
 //   other types      one box with a centre line for each shutter, three to a row; dividers only
 // `dwgLayout` holds that geometry; the order form's live view (shutter-live.tsx) draws from it too.
 
@@ -22,6 +23,8 @@ export interface SketchItem {
   quantity: number;
   /** Left, Right, Top or Bottom. Missing on older items: then across from the handle, as the workbook draws it. */
   hingePosition?: string | null;
+  /** Each hinge's distance in mm from the top (or left), once all are entered. */
+  hingePoints?: number[] | null;
 }
 
 export type Line = { x1: number; y1: number; x2: number; y2: number };
@@ -140,12 +143,14 @@ export function dwgLayout(item: SketchItem): DwgLayout {
             : pos === "bottom"
               ? "top"
               : null;
+  const points = item.hingePoints?.length === n ? item.hingePoints : null;
+  const place = (len: number, i: number) => (points ? (points[i]! / hingeSpan(hingeEdge ?? "", item.widthMm, item.heightMm)) * len : along(len, i) + 5);
   const holes: { cx: number; cy: number }[] = [];
   for (let i = 0; i < n; i++) {
-    if (hingeEdge === "left") holes.push({ cx: 0, cy: along(h, i) + 5 });
-    else if (hingeEdge === "right") holes.push({ cx: w, cy: along(h, i) + 5 });
-    else if (hingeEdge === "bottom") holes.push({ cx: along(w, i) + 5, cy: h });
-    else if (hingeEdge === "top") holes.push({ cx: along(w, i) + 5, cy: 0 });
+    if (hingeEdge === "left") holes.push({ cx: 0, cy: place(h, i) });
+    else if (hingeEdge === "right") holes.push({ cx: w, cy: place(h, i) });
+    else if (hingeEdge === "bottom") holes.push({ cx: place(w, i), cy: h });
+    else if (hingeEdge === "top") holes.push({ cx: place(w, i), cy: 0 });
   }
 
   return { width: w, height: h, boxes: [{ x: 0, y: 0, w, h, lines: dividerLines(item.divider, 0, 0, w, h), centreLine: false }], handle, holes, hingeEdge };
@@ -172,11 +177,13 @@ function fitLabel(text: string, room: number, high = LABEL_FONT + 6): Omit<Label
  * Where the labels of a w by h box go: W at the top, centred or from `wLeft`; H turned on the left
  * side, below W, or halfway down when the divider has a top line or the box is too low; Qty in the middle.
  */
-function placeLabels(item: SketchItem, w: number, h: number, qtyText: string | null, wLeft?: number): { w: Label; h: Label; qty: Label | null } {
+function placeLabels(item: SketchItem, w: number, h: number, qtyText: string | null, wLeft?: number, holes: DwgLayout["holes"] = []): { w: Label; h: Label; qty: Label | null } {
   const sliding = item.family === "sliding";
   // W and Qty share the height of a low box.
   const high = qtyText ? Math.min(LABEL_FONT + 6, (h - 12) / 2) : LABEL_FONT + 6;
-  const W = fitLabel(`W-${item.widthMm}`, w - EDGE * 2, high);
+  // A hinge circle beside W takes some of its room.
+  const inset = (x: number) => (holes.some((c) => c.cx === x && c.cy < high + 2) ? 10 : EDGE);
+  const W = fitLabel(`W-${item.widthMm}`, w - inset(0) - inset(w), high);
   const wBottom = 5 + W.height;
 
   const Q = qtyText ? fitLabel(qtyText, w - EDGE * 2, high) : null;
@@ -193,8 +200,8 @@ function placeLabels(item: SketchItem, w: number, h: number, qtyText: string | n
   const hCy = halfway ? h / 2 : wBottom + 5 + H.width / 2;
 
   // W moves right of H when they're side by side, and left when it would cross the outline.
-  const beside = hCy - H.width / 2 < wBottom ? hCx + H.height / 2 + 2 : EDGE;
-  const wX = Math.min(Math.max(wLeft ?? (w - W.width) / 2, beside), w - EDGE - W.width);
+  const beside = hCy - H.width / 2 < wBottom ? hCx + H.height / 2 + 2 : inset(0);
+  const wX = Math.min(Math.max(wLeft ?? (w - W.width) / 2, beside), w - inset(w) - W.width);
   return { w: { ...W, cx: wX + W.width / 2, cy: 5 + W.height / 2 }, h: { ...H, cx: hCx, cy: hCy }, qty };
 }
 
@@ -219,11 +226,51 @@ function Lines({ lines }: { lines: Line[] }) {
   );
 }
 
+const DIM_FONT = 20;
+const DIM_ROOM = 76; // outside the hinge edge, for the line and four digits
+
+/** The distances along the hinge edge, edge to hinge 1, hinge to hinge, and last hinge to edge, on a line outside the box. */
+function HingeDims({ item, layout, edge, points }: { item: SketchItem; layout: DwgLayout; edge: Edge; points: number[] }) {
+  const upright = edge === "left" || edge === "right";
+  const len = upright ? layout.height : layout.width;
+  const mm = [0, ...points, hingeSpan(edge, item.widthMm, item.heightMm)];
+  const marks = [0, ...layout.holes.map((c) => (upright ? c.cy : c.cx)), len];
+  // Each distance is written halfway between its marks, moved just enough not to touch the next.
+  const step = Math.min(DIM_FONT + 2, (len + PAD * 2) / (points.length + 1));
+  const at = marks.slice(1).map((m, i) => (m + marks[i]!) / 2);
+  for (let i = 0; i < at.length; i++) at[i] = Math.max(at[i]!, i ? at[i - 1]! + step : step / 2 - PAD);
+  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i]!, i < at.length - 1 ? at[i + 1]! - step : len + PAD - step / 2);
+  const x = (out: number) => (edge === "left" ? -out : layout.width + out);
+  const y = (out: number) => (edge === "top" ? -out : layout.height + out);
+  const line = (a: number, outA: number, b: number, outB: number) => (upright ? { x1: x(outA), y1: a, x2: x(outB), y2: b } : { x1: a, y1: y(outA), x2: b, y2: y(outB) });
+  return (
+    <g>
+      <g stroke={INK} strokeWidth={1.2}>
+        <line {...line(0, 16, len, 16)} />
+        {marks.map((m, i) => (
+          <line key={i} {...line(m, 11, m, 21)} />
+        ))}
+      </g>
+      {at.map((a, i) => {
+        const p = upright ? { x: x(26), y: a } : { x: a, y: y(26) };
+        return (
+          <text key={i} {...p} transform={upright ? undefined : `rotate(-90 ${p.x} ${p.y})`} fontSize={step - 2} {...labelText} textAnchor={edge === "left" || edge === "bottom" ? "end" : "start"}>
+            {mm[i + 1]! - mm[i]!}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
 /** One item's drawing. `scale` is px per Excel point; `fill` instead grows it to fill its container, keeping its shape. */
 export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" }: { item: SketchItem; scale?: number; fill?: boolean; className?: string }) {
   const layout = dwgLayout(item);
-  const VW = layout.width + PAD * 2;
-  const VH = layout.height + PAD * 2;
+  const edge = layout.hingeEdge;
+  const points = edge && item.hingePoints?.length === layout.holes.length ? item.hingePoints : null;
+  const room = (e: Edge) => (points && edge === e ? DIM_ROOM : PAD);
+  const VW = layout.width + room("left") + room("right");
+  const VH = layout.height + room("top") + room("bottom");
   const sized = fill ? { width: "100%", height: "100%", className: `h-full w-full ${className}` } : { width: VW * scale, height: VH * scale, className: `h-auto max-w-full ${className}` };
 
   if (item.family === "sliding") {
@@ -248,11 +295,11 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
   const b = layout.boxes[0]!;
   const n = layout.holes.length;
   const showQty = item.divider.trim().toLowerCase() === "no divider";
-  const labels = placeLabels(item, b.w, b.h, showQty ? `Qty ${item.quantity}` : null);
+  const labels = placeLabels(item, b.w, b.h, showQty ? `Qty ${item.quantity}` : null, undefined, layout.holes);
   return (
     <svg viewBox={`0 0 ${VW} ${VH}`} {...sized} role="img" aria-label={`Shutter W ${item.widthMm} by H ${item.heightMm} mm, handle ${item.handlePosition}, ${n} hinge holes, ${item.divider}`}>
       <rect width={VW} height={VH} fill={PAPER} />
-      <g transform={`translate(${PAD} ${PAD})`}>
+      <g transform={`translate(${room("left")} ${room("top")})`}>
         <rect width={b.w} height={b.h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
         {labels.qty && <LabelBox label={labels.qty} fill="#FFCC99" />}
         <LabelBox label={labels.w} fill={PAPER} />
@@ -262,6 +309,7 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
           <circle key={i} cx={c.cx} cy={c.cy} r={5} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
         ))}
         <Lines lines={b.lines} />
+        {points && <HingeDims item={item} layout={layout} edge={edge!} points={points} />}
       </g>
     </svg>
   );

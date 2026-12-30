@@ -247,6 +247,9 @@ export const orderItems = pgTable(
     // Profile shutters. Hinge position is null on items made before it was asked.
     hingePosition: text("hinge_position"),
     profileHinge: boolean("profile_hinge"),
+    // Each hinge's distance in mm from the top (from the left for hinges on the top or bottom), hinge 1 first.
+    hingePoints: jsonb("hinge_points").$type<number[]>(),
+    // How hinges were measured before hinge_points: one edge and free text. Kept for those orders.
     hingeFrom: text("hinge_from"),
     hingeMeasure: text("hinge_measure"),
     dividerFrom: text("divider_from"),
