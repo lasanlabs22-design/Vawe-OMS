@@ -153,35 +153,59 @@ export function dwgLayout(item: SketchItem): DwgLayout {
 
 const labelText = { fill: INK, fontFamily: FONT, fontWeight: 700, textAnchor: "middle", dominantBaseline: "central" } as const;
 
-// W, H and Qty are 24 pt, not the workbook's 10 pt: the client could not read them. CHAR is a bold
-// digit's width in em, to size the white box behind each label.
+// W, H and Qty are 24 pt, not the workbook's 10 pt: the client could not read them. A box too narrow
+// or too low for that gets smaller labels, so they never cover its outline. CHAR is a bold digit's
+// width in em, to size the box behind each label.
 const LABEL_FONT = 24;
 const CHAR = 0.56;
+const EDGE = 4; // between a label and the outline
 
-// The W and H text boxes (white, sized to the text): W at the top, centred unless `wLeft` is given;
-// H turned on the left side, below W, or halfway down when the divider has a top line.
-function Labels({ item, w, h, wLeft }: { item: SketchItem; w: number; h: number; wLeft?: number }) {
-  const wText = `W-${item.widthMm}`;
+type Label = { text: string; cx: number; cy: number; font: number; width: number; height: number };
+
+/** A label as big as fits in `room` along the text and `high` across it. */
+function fitLabel(text: string, room: number, high = LABEL_FONT + 6): Omit<Label, "cx" | "cy"> {
+  const font = Math.min(LABEL_FONT, high - 6, (room - 6) / (text.length * CHAR));
+  return { text, font, width: Math.min(room, text.length * CHAR * font + 8), height: font + 6 };
+}
+
+/**
+ * Where the labels of a w by h box go: W at the top, centred or from `wLeft`; H turned on the left
+ * side, below W, or halfway down when the divider has a top line or the box is too low; Qty in the middle.
+ */
+function placeLabels(item: SketchItem, w: number, h: number, qtyText: string | null, wLeft?: number): { w: Label; h: Label; qty: Label | null } {
+  const sliding = item.family === "sliding";
+  // W and Qty share the height of a low box.
+  const high = qtyText ? Math.min(LABEL_FONT + 6, (h - 12) / 2) : LABEL_FONT + 6;
+  const W = fitLabel(`W-${item.widthMm}`, w - EDGE * 2, high);
+  const wBottom = 5 + W.height;
+
+  const Q = qtyText ? fitLabel(qtyText, w - EDGE * 2, high) : null;
+  const qty = Q && { ...Q, cx: w / 2, cy: h / 2 - Q.height / 2 > wBottom + 2 ? h / 2 : h - 5 - Q.height / 2 };
+
+  // In a sliding box H stays left of the centre line; otherwise it's clear of the hinge circles on the left edge.
+  const hHigh = sliding ? Math.min(LABEL_FONT + 6, w / 2 - 6) : LABEL_FONT + 6;
+  const hCx = sliding ? Math.min(23, w / 4) : 23;
   const hText = `H-${item.heightMm}`;
-  const lh = LABEL_FONT + 6;
-  const wW = wText.length * CHAR * LABEL_FONT + 8;
-  const hW = hText.length * CHAR * LABEL_FONT + 8;
-  const wX = wLeft ?? (w - wW) / 2;
-  const hCx = 8 + lh / 2; // clear of the hinge circles on the left edge
-  const hCy = /top/i.test(item.divider) ? h / 2 : lh + 10 + hW / 2;
+  const narrow = w < h;
+  const below = (narrow && qty ? qty.cy - qty.height / 2 : h) - 5 - (wBottom + 5);
+  const halfway = /top/i.test(item.divider) || (!narrow && fitLabel(hText, h, hHigh).width > below);
+  const H = fitLabel(hText, halfway ? h - 10 : below, hHigh);
+  const hCy = halfway ? h / 2 : wBottom + 5 + H.width / 2;
+
+  // W moves right of H when they're side by side, and left when it would cross the outline.
+  const beside = hCy - H.width / 2 < wBottom ? hCx + H.height / 2 + 2 : EDGE;
+  const wX = Math.min(Math.max(wLeft ?? (w - W.width) / 2, beside), w - EDGE - W.width);
+  return { w: { ...W, cx: wX + W.width / 2, cy: 5 + W.height / 2 }, h: { ...H, cx: hCx, cy: hCy }, qty };
+}
+
+function LabelBox({ label: l, fill, turned = false }: { label: Label; fill: string; turned?: boolean }) {
   return (
-    <>
-      <rect x={wX} y={5} width={wW} height={lh} fill={PAPER} />
-      <text x={wX + wW / 2} y={5 + lh / 2} fontSize={LABEL_FONT} {...labelText}>
-        {wText}
+    <g transform={turned ? `rotate(-90 ${l.cx} ${l.cy})` : undefined}>
+      <rect x={l.cx - l.width / 2} y={l.cy - l.height / 2} width={l.width} height={l.height} fill={fill} />
+      <text x={l.cx} y={l.cy} fontSize={l.font} {...labelText}>
+        {l.text}
       </text>
-      <g transform={`rotate(-90 ${hCx} ${hCy})`}>
-        <rect x={hCx - hW / 2} y={hCy - lh / 2} width={hW} height={lh} fill={PAPER} />
-        <text x={hCx} y={hCy} fontSize={LABEL_FONT} {...labelText}>
-          {hText}
-        </text>
-      </g>
-    </>
+    </g>
   );
 }
 
@@ -204,6 +228,7 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
 
   if (item.family === "sliding") {
     const count = layout.boxes.length;
+    const slidingLabels = placeLabels(item, layout.boxes[0]!.w, layout.boxes[0]!.h, null, 25);
     return (
       <svg viewBox={`0 0 ${VW} ${VH}`} {...sized} role="img" aria-label={`${count} shutter${count === 1 ? "" : "s"}, W ${item.widthMm} by H ${item.heightMm} mm, ${item.divider}`}>
         <rect width={VW} height={VH} fill={PAPER} />
@@ -211,7 +236,8 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
           <g key={i} transform={`translate(${PAD + b.x} ${PAD + b.y})`}>
             <rect width={b.w} height={b.h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
             <line x1={b.w / 2} y1={0} x2={b.w / 2} y2={b.h} stroke={INK} strokeWidth={STROKE} />
-            <Labels item={item} w={b.w} h={b.h} wLeft={25} />
+            <LabelBox label={slidingLabels.w} fill={PAPER} />
+            <LabelBox label={slidingLabels.h} fill={PAPER} turned />
             <Lines lines={b.lines} />
           </g>
         ))}
@@ -222,23 +248,15 @@ export function ShutterSketch({ item, scale = 0.6, fill = false, className = "" 
   const b = layout.boxes[0]!;
   const n = layout.holes.length;
   const showQty = item.divider.trim().toLowerCase() === "no divider";
-  const qty = `Qty ${item.quantity}`;
-  const qtyW = qty.length * CHAR * LABEL_FONT + 8;
-  const qtyH = LABEL_FONT + 6;
+  const labels = placeLabels(item, b.w, b.h, showQty ? `Qty ${item.quantity}` : null);
   return (
     <svg viewBox={`0 0 ${VW} ${VH}`} {...sized} role="img" aria-label={`Shutter W ${item.widthMm} by H ${item.heightMm} mm, handle ${item.handlePosition}, ${n} hinge holes, ${item.divider}`}>
       <rect width={VW} height={VH} fill={PAPER} />
       <g transform={`translate(${PAD} ${PAD})`}>
         <rect width={b.w} height={b.h} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
-        {showQty && (
-          <>
-            <rect x={b.w / 2 - qtyW / 2} y={b.h / 2 - qtyH / 2} width={qtyW} height={qtyH} fill="#FFCC99" />
-            <text x={b.w / 2} y={b.h / 2} fontSize={LABEL_FONT} {...labelText}>
-              {qty}
-            </text>
-          </>
-        )}
-        <Labels item={item} w={b.w} h={b.h} />
+        {labels.qty && <LabelBox label={labels.qty} fill="#FFCC99" />}
+        <LabelBox label={labels.w} fill={PAPER} />
+        <LabelBox label={labels.h} fill={PAPER} turned />
         {layout.handle && <rect {...layout.handle} fill={PAPER} stroke={INK} strokeWidth={STROKE} />}
         {layout.holes.map((c, i) => (
           <circle key={i} cx={c.cx} cy={c.cy} r={5} fill={PAPER} stroke={INK} strokeWidth={STROKE} />
