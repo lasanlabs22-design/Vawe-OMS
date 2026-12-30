@@ -8,3 +8,4 @@ export * from "./pricing";
 export * from "./passwords";
 export * from "./schemas";
 export * from "./types";
+export * from "./calculator";
