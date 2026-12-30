@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Plus, Search, Trash2 } from "lucide-react";
 import {
@@ -13,9 +13,11 @@ import {
   type PricingModel,
   type Rates,
   type VendorDetail,
+  type VendorDraft,
 } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
 import { Alert, Button, Card, cx, Field, Input, Select } from "../ui";
+import { useKeptDraft } from "../kept-draft";
 import { useUnsavedWarning } from "../unsaved-warning";
 
 type Draft = {
@@ -78,9 +80,16 @@ const fromVendor = (v?: VendorDetail): Draft => ({
   rates: Object.fromEntries(RATE_FIELDS.map((f) => [f.key, v?.rates[f.key]?.toString() ?? ""])) as Record<keyof Rates, string>,
 });
 
-export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorDetail; isAdmin: boolean; defaultRates: Rates }) {
+/** The empty form, with whatever was typed before on top. */
+const fromDraft = (kept?: VendorDraft["draft"]): Draft => {
+  const blank = fromVendor();
+  return { ...blank, ...kept?.details, rates: { ...blank.rates, ...kept?.rates } };
+};
+
+/** Edits `vendor`, or adds one: `draft` is then where the unsaved form is kept, with what it holds so far. */
+export function VendorForm({ vendor, draft, isAdmin, defaultRates }: { vendor?: VendorDetail; draft?: { id: string; draft?: VendorDraft["draft"] }; isAdmin: boolean; defaultRates: Rates }) {
   const router = useRouter();
-  const [d, setD] = useState<Draft>(() => fromVendor(vendor));
+  const [d, setD] = useState<Draft>(() => (vendor ? fromVendor(vendor) : fromDraft(draft?.draft)));
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [gst, setGst] = useState<GstLookup | null>(null);
@@ -88,7 +97,27 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
   // The GSTIN the API warned is already another vendor's: saving again with it keeps both.
   const [sameGstinOk, setSameGstinOk] = useState<string | null>(null);
   const [secondContact, setSecondContact] = useState(!!(d.contact2Name || d.contact2Phone || d.contact2Email || d.contact2Position || d.contact2Branches));
-  useUnsavedWarning(d, busy);
+
+  const draftPath = `/v1/vendor-drafts/${draft?.id}`;
+  const isBlank = JSON.stringify(d) === JSON.stringify(fromVendor());
+  const { failed: notKept, settled } = useKeptDraft(
+    d,
+    (options) => {
+      const { rates, ...details } = d;
+      return isBlank ? api("DELETE", draftPath, undefined, options) : api("PUT", draftPath, { details, rates }, options);
+    },
+    !!draft,
+    busy,
+  );
+  useUnsavedWarning(d, busy || (!!draft && !notKept));
+  // The draft's own address, so a refresh or the browser's Back button opens it again.
+  useEffect(() => {
+    if (draft) window.history.replaceState(null, "", isBlank ? "/vendors/new" : `/vendors/new?draft=${draft.id}`);
+  }, [draft, isBlank]);
+  // The Vendors page may open before the last change is kept: load its Drafts again after.
+  useEffect(() => {
+    if (draft) return () => void settled().then(() => router.refresh());
+  }, []);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const field = (k: keyof Draft) => ({
@@ -137,8 +166,10 @@ export function VendorForm({ vendor, isAdmin, defaultRates }: { vendor?: VendorD
     const params = new URLSearchParams();
     if (vendor) params.set("expected", vendor.updatedAt);
     if (sameGstinOk && sameGstinOk === d.gstin.trim().toUpperCase()) params.set("sameGstin", "1");
+    if (draft) params.set("draft", draft.id);
     const query = params.toString() ? `?${params}` : "";
     try {
+      await settled();
       const saved = vendor ? await api<{ id: string }>("PATCH", `/v1/vendors/${vendor.id}${query}`, body) : await api<{ id: string }>("POST", `/v1/vendors${query}`, body);
       router.push(`/vendors/${saved.id}`);
       router.refresh();

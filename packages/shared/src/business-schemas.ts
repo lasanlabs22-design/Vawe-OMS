@@ -120,6 +120,13 @@ export const vendorSchema = z.object({
 });
 export type VendorInput = z.input<typeof vendorSchema>;
 
+/** The add-vendor form as it was left, half-filled: only sizes are checked here, the vendor itself is checked on save. */
+export const vendorDraftSchema = z.object({
+  details: z.record(z.string().max(40), z.string().max(5000)),
+  rates: z.record(z.string().max(40), z.string().max(40)),
+});
+export type VendorDraft = { id: string; draft: z.output<typeof vendorDraftSchema>; updatedAt: string };
+
 export const followupSchema = z.object({
   reason: required("what to talk about", 300),
   notes: text(1000),

@@ -15,6 +15,7 @@ import {
   stockMovements,
   supplierPayments,
   suppliers,
+  vendorDrafts,
   vendorFollowups,
   vendors,
   type Db,
@@ -386,6 +387,7 @@ export function removeAllData(db: Db): Promise<void> {
       await tx.delete(orders);
       await tx.delete(orderFiles);
       await tx.delete(orderDrafts);
+      await tx.delete(vendorDrafts);
       await tx.delete(vendorFollowups);
       await tx.delete(vendors).where(eq(vendors.isWalkIn, false));
       await tx.delete(sampleRows);

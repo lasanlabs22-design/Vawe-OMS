@@ -18,6 +18,7 @@ import {
   type Estimate,
   type OrderDraft,
   type Rates,
+  type VendorDraft,
 } from "@vawe/shared";
 import { users } from "./schema";
 
@@ -464,7 +465,7 @@ export const stockMovements = pgTable(
   (t) => [index("movements_variant_idx").on(t.variantId, t.createdAt), index("movements_date_idx").on(t.movedOn)],
 );
 
-// ---------- Unsaved orders ----------
+// ---------- Unsaved orders and vendors ----------
 
 // The new-order form as each person left it, until they save it or start over. One per person.
 export const orderDrafts = pgTable("order_drafts", {
@@ -474,6 +475,20 @@ export const orderDrafts = pgTable("order_drafts", {
   draft: jsonb("draft").$type<OrderDraft>().notNull(),
   updatedAt: updatedAt(),
 });
+
+// Add-vendor forms left half-filled, until each is saved or deleted. A person can have several.
+export const vendorDrafts = pgTable(
+  "vendor_drafts",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    draft: jsonb("draft").$type<VendorDraft["draft"]>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("vendor_drafts_user_idx").on(t.userId)],
+);
 
 // ---------- Sample data ----------
 
