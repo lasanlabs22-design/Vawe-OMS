@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { EyeOff, Play } from "lucide-react";
 import { Button } from "../ui";
 import { dwgLayout, type DwgBox, type Edge, type Rect, type SketchItem } from "./shutter-sketch";
 
@@ -337,8 +337,8 @@ const SWING: Record<Edge, { origin: string; turn: string }> = {
 };
 const OVERHANG = 7; // pt the handle bar and hinge circles reach outside the box
 
-/** `autoPlay` plays the open-and-close once, shortly after it appears (the share page). */
-export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPlay?: boolean }) {
+/** `autoPlay` plays the open-and-close once, shortly after it appears (the share page). `onHide` adds a hide button (the order form). */
+export function ShutterLive({ item, autoPlay = false, onHide }: { item: LiveItem; autoPlay?: boolean; onHide?: () => void }) {
   const id = useId().replace(/[:«»]/g, "");
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 640, h: 260 });
@@ -376,7 +376,7 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
   const summary = `${frame} · ${item.glassType} · ${item.handleType} (${item.handlePosition})`;
 
   return (
-    <section className="mt-4 overflow-hidden rounded-xl border border-line" aria-label="Live view">
+    <section className="mt-4 scroll-my-20 overflow-hidden rounded-xl border border-line" aria-label="Live view">
       <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2">
         <p className="min-w-0 text-[13px] font-semibold">
           Live view
@@ -384,9 +384,16 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
             {item.widthMm} × {item.heightMm} mm{qty > 1 ? ` · ${qty} shutters` : ""}
           </span>
         </p>
-        <Button type="button" size="sm" variant="secondary" onClick={play} disabled={open} aria-label={sliding ? "Play: slide the shutters open and closed" : "Play: open and close the shutter"}>
-          <Play size={14} /> Play
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onHide && (
+            <Button type="button" size="sm" variant="secondary" className="w-8 px-0!" onClick={onHide} aria-label="Hide live view" data-tip="Hide live view">
+              <EyeOff size={15} />
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="secondary" onClick={play} disabled={open} aria-label={sliding ? "Play: slide the shutters open and closed" : "Play: open and close the shutter"}>
+            <Play size={14} /> Play
+          </Button>
+        </div>
       </div>
 
       <div ref={stage} role="img" aria-label={summary} className="relative h-64 bg-[linear-gradient(#f4f0ea,#e6dfd5_82%,#d9d0c4_82%,#e2dace)] sm:h-72">

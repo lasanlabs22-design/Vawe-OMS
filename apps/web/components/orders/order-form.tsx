@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Copy, PackageSearch, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Copy, Eye, EyeOff, PackageSearch, Plus, Trash2, X } from "lucide-react";
 import {
   defaultHingePosition,
   deliveryDays,
@@ -130,6 +131,8 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
 type Ask = { kind: "size"; key: number; issues: string[] } | { kind: "glass"; key: number };
 
 /** Edits `order`, or creates one: `kept` is then where the unsaved form is kept, with what it holds so far. */
+const LIVE_KEY = "vawe-live-preview";
+
 export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: Catalog; vendors: VendorOption[]; staff: string[]; order?: OrderDetail; kept?: KeptDraft<OrderDraft> }) {
   const draft = kept?.draft;
   const router = useRouter();
@@ -160,6 +163,15 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
   const oldMeasurer = order && !order.measuredByType ? order.measuredBy : null;
   const oldSiteVisit = order && !order.measuredByType ? order.siteVisitDate : null;
   const [urgent, setUrgent] = useState(order?.urgent ?? draft?.urgent ?? false);
+  // The items' live views, shown or hidden together. Remembered on this device.
+  const [live, setLive] = useState(true);
+  useEffect(() => {
+    try {
+      setLive(localStorage.getItem(LIVE_KEY) !== "0");
+    } catch {
+      /* storage blocked: start with them shown */
+    }
+  }, []);
   // Item keys (and the field ids built from them) must match between the server render and the
   // browser, so the first ones are their positions; later ones come from a per-form counter.
   const nextKey = useRef(Math.max(1000, ...[...(draft?.items ?? []), ...(draft?.categories ?? [])].map((x) => Number(x.key) + 1)));
@@ -313,6 +325,21 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
   }
 
   /** A new item like the last one, or of the category that has none yet. */
+  function showLive(on: boolean) {
+    // Live views above the screen come and go too: keep the item being worked on where it is.
+    const cards = [...document.querySelectorAll<HTMLElement>(".order-item")];
+    const near = cards.find((c) => c.getBoundingClientRect().bottom > 120) ?? cards.at(-1);
+    const top = near?.getBoundingClientRect().top ?? 0;
+    flushSync(() => setLive(on));
+    if (near) window.scrollBy({ top: near.getBoundingClientRect().top - top, behavior: "instant" });
+    if (on) (near?.querySelector("[aria-label='Live view']") ?? document.querySelector("[aria-label='Live view']"))?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    try {
+      localStorage.setItem(LIVE_KEY, on ? "1" : "0");
+    } catch {
+      /* not remembered, still works */
+    }
+  }
+
   function addItem() {
     const key = newKey();
     const last = items[items.length - 1];
@@ -679,7 +706,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           const hinges = hingesOf(it);
           const hingeSide = it.handlePosition.toLowerCase();
           return (
-            <Card key={it.key} className={cx("animate-rise p-4 sm:p-5", err && "border-bad")}>
+            <Card key={it.key} className={cx("order-item animate-rise p-4 sm:p-5", err && "border-bad")}>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold">
                   Item {index + 1}
@@ -909,8 +936,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                   )}
                 </div>
               </fieldset>
-              {w > 0 && h > 0 && ot && it.glassType && (
-                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition, hingePoints: hinges.points }} />
+              {live && w > 0 && h > 0 && ot && it.glassType && (
+                <ShutterLive onHide={() => showLive(false)} item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition, hingePoints: hinges.points }} />
               )}
             </Card>
           );
@@ -932,6 +959,22 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
             <textarea id="notes" rows={3} value={details.notes} onChange={(e) => setD("notes", e.target.value)} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-[15px] focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none" />
           </Field>
         </Card>
+
+        {/* Stays at the bottom of the screen while scrolling through the order. */}
+        <div className="pointer-events-none sticky bottom-4 z-20 flex justify-end">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={live}
+            onClick={() => showLive(!live)}
+            className="pointer-events-auto flex h-10 items-center gap-2 rounded-full border border-line bg-surface pr-2.5 pl-3.5 text-[13px] font-medium shadow-lg hover:bg-surface-2"
+          >
+            {live ? <Eye size={16} /> : <EyeOff size={16} className="text-ink-3" />} Live preview
+            <span aria-hidden className={cx("inline-flex h-5 w-9 items-center rounded-full transition-colors", live ? "bg-solid" : "bg-ink-3/40")}>
+              <span className={cx("size-4 rounded-full bg-surface shadow transition-transform", live ? "translate-x-4.5" : "translate-x-0.5")} />
+            </span>
+          </button>
+        </div>
       </div>
 
       <aside className="lg:sticky lg:top-20">
