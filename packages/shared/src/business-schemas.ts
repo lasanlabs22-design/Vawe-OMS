@@ -36,6 +36,8 @@ const phone = z
   .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"));
 const optionalPhone = z.union([phone, z.literal("").transform(() => null), z.null()]).optional();
 const optionalEmail = z.union([z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")), z.literal("").transform(() => null), z.null()]).optional();
+const branchCount = "Enter a whole number of branches, 1 to 500";
+const optionalBranches = z.union([z.literal("").transform(() => null), z.null(), z.coerce.number({ message: branchCount }).int(branchCount).min(1, branchCount).max(500, branchCount)], { error: branchCount }).optional();
 const optionalUuid = z.union([z.uuid(), z.literal("").transform(() => null), z.null()]).optional();
 const money = (label: string) => z.coerce.number({ message: `Enter ${label}` }).finite().min(0, `${label} can't be negative`).max(1e10);
 const positiveMoney = (label: string) => z.coerce.number({ message: `Enter ${label}` }).finite().positive(`Enter ${label}`).max(1e10);
@@ -90,15 +92,11 @@ export const vendorSchema = z.object({
   firmName: required("the firm name"),
   gstin: text(15),
   legalName: text(200),
-  tradeName: text(200),
   address: text(400),
   city: text(80),
   pincode: z.union([z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a 6-digit pincode"), z.literal("").transform(() => null), z.null()]).optional(),
   state: text(60),
   gstStatus: text(40),
-  businessType: text(80),
-  taxpayerType: text(40),
-  gstRegisteredOn: optionalDay,
   branches: z.coerce.number().int().min(1).max(500).default(1),
   pricingModel: z.enum(PRICING_MODELS),
   rates: ratesSchema.optional(),
@@ -110,9 +108,13 @@ export const vendorSchema = z.object({
   contact1Name: text(120),
   contact1Phone: optionalPhone,
   contact1Email: optionalEmail,
+  contact1Position: text(120),
+  contact1Branches: optionalBranches,
   contact2Name: text(120),
   contact2Phone: optionalPhone,
   contact2Email: optionalEmail,
+  contact2Position: text(120),
+  contact2Branches: optionalBranches,
   remarks: text(1000),
   isActive: z.boolean().optional(),
 });

@@ -93,6 +93,8 @@ export const vendors = pgTable(
     isWalkIn: boolean("is_walk_in").notNull().default(false),
     gstin: text("gstin"),
     legalName: text("legal_name"),
+    // trade_name, business_type, taxpayer_type and gst_registered_on are no longer asked for or shown
+    // (client request, Dec 2026). Kept for what was saved before.
     tradeName: text("trade_name"),
     address: text("address"),
     city: text("city"),
@@ -115,9 +117,14 @@ export const vendors = pgTable(
     contact1Name: text("contact1_name"),
     contact1Phone: text("contact1_phone"),
     contact1Email: text("contact1_email"),
+    // Their position in the firm, and how many of its branches they look after.
+    contact1Position: text("contact1_position"),
+    contact1Branches: integer("contact1_branches"),
     contact2Name: text("contact2_name"),
     contact2Phone: text("contact2_phone"),
     contact2Email: text("contact2_email"),
+    contact2Position: text("contact2_position"),
+    contact2Branches: integer("contact2_branches"),
     remarks: text("remarks"),
     isActive: boolean("is_active").notNull().default(true),
     createdBy: userRef("created_by"),
