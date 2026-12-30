@@ -26,6 +26,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Editing | Details can change any time. Items and vendor only before production; the estimate is then recalculated |
 | Expected delivery | The workbook's rule (2 working days after the order date, Sundays off) unless set on the order |
 | Order code | `VW-YYMM-0001`, numbered per month |
+| City (client request, Dec 2026) | A dropdown in place of the free-text Location, still optional: Bangalore, Chennai, Tirupati, Hyderabad, Mumbai, Delhi. Older orders keep the location typed on them until a city is picked |
 | Item quantity | "No. of shutters" |
 | Handle colour | Its own field per item, from the frame colour list. It follows the frame colour until chosen separately. Items made before it existed took their frame colour |
 | Order value in reports | Before GST, cancelled orders excluded |
@@ -40,7 +41,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Product level order view | Pending orders per order type, split by phase. An order with two products counts under both |
 | DWG drawing shape | Follows the workbook's macros (handle bar, hinge circles, divider offsets, labels, one box per sliding shutter) with one change the user asked for: the box takes the item's real W:H shape instead of the workbook's fixed boxes. Longest side 300 pt (profile) or 200 pt (sliding box), each side at least 60 pt |
 | Send to WhatsApp (order page) | Opens WhatsApp to the `WHATSAPP_TO` number with the order's details as text and a share link; the person taps Send. No WhatsApp Business API yet, so no file or video is attached. Test number for now, set in the API's environment, not in the repo. No price in the message (user's choice) |
-| What a share link shows | `/s/<token>`, no sign-in: everything entered on the order (firm, customer, project, location, project manager and number, where it came from, dates, notes) and each item's specs, DWG drawing and live view (plays once on open). The user chose to include names and phones, knowing a forwarded link shows them too. No prices, payments, stage or history. The token is signed with `SHARE_SECRET`; links can't be revoked one by one, and changing the secret revokes all of them |
+| What a share link shows | `/s/<token>`, no sign-in: everything entered on the order (firm, customer, project, city, project manager and number, where it came from, dates, notes) and each item's specs, DWG drawing and live view (plays once on open). The user chose to include names and phones, knowing a forwarded link shows them too. No prices, payments, stage or history. The token is signed with `SHARE_SECRET`; links can't be revoked one by one, and changing the secret revokes all of them |
 | Live view in the order form | The DWG layout in colour (same box, handle bar, hinges and dividers), so the two always match. Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print |
 
 ## Shutter order form (client's shutter notes, Dec 2026)
@@ -59,7 +60,7 @@ The full comparison is in [SHUTTER-ORDER-NOTES.md](SHUTTER-ORDER-NOTES.md).
 | Sliding divisions | The divider is hidden on sliding items. After a design is uploaded, staff choose how many sections it has (1 to 12, numbered left to right, top to bottom) and an insert material for each, from the glass list |
 | Pricing with sections | Priced at the item's main glass / insert, as before. Sections are recorded for production |
 | Uploads | Pictures only (JPEG or PNG; PDFs not yet), shrunk in the browser to at most 2000 px and 680 KB, stored in the database. Not on the public share page |
-| Measurement taken by, site visit date | One each per order (in Order details), optional |
+| Measurement taken by, site visit date | One each per order (in Order details), optional. Measured by is Vendor or Vawe team member (client request, Dec 2026). A team member is picked from the active people in the OMS or typed in, and is saved as a name, so it stays if they leave. The site visit date is asked only for a Vawe team member; choosing Vendor clears it. Older orders keep the name and date entered on them until one is chosen |
 | Customer name, P.M. name | Required, as starred in the client's sketch. Old orders need them filled in the next time they're saved |
 | Hinge position | Left, Right, Top or Bottom. Starts across from the handle and can't be on the handle's side. Older items keep hinges across from the handle |
 | More than 2 hinges / a divider | "Measured from" (top or bottom, or left or right for top/bottom hinges) and the measurement in mm, as text (several values allowed). Required. Shown on the DWG as text; the circles stay evenly spaced |

@@ -8,6 +8,7 @@ import {
   EXPENSE_LABELS,
   glassProcurementNote,
   itemExtras,
+  measuredByLabel,
   PAYMENT_METHOD_LABELS,
   PAYMENT_TERM_LABELS,
   paymentTermsText,
@@ -118,9 +119,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <dl className="mt-4 space-y-3 text-sm">
             <Item label="Customer" value={o.customerName} extra={o.customerPhone && <PhoneLink n={o.customerPhone} />} />
             <Item label="Project" value={o.projectName} />
-            <Item label="Location" value={o.location} />
+            <Item label="City" value={o.location} />
             <Item label="Project manager" value={o.pmName} extra={o.pmPhone && <PhoneLink n={o.pmPhone} />} />
-            <Item label="Measurement taken by" value={[o.measuredBy, o.siteVisitDate && `site visit ${dayLong(o.siteVisitDate)}`].filter(Boolean).join(" · ")} />
+            <Item label="Measurement taken by" value={[measuredByLabel(o.measuredByType, o.measuredBy), o.siteVisitDate && `site visit ${dayLong(o.siteVisitDate)}`].filter(Boolean).join(" · ")} />
             <Item label="Came from" value={`${SOURCE_LABELS[o.source]}${o.sourceDetail ? ` · ${sourceDetailLabel(o.source, o.sourceDetail)}` : ""}`} />
           </dl>
         </Card>

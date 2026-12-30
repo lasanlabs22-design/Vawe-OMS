@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { itemExtras, SOURCE_LABELS, sourceDetailLabel, type OrderDetail, type OrderShare } from "@vawe/shared";
+import { itemExtras, measuredByLabel, SOURCE_LABELS, sourceDetailLabel, type OrderDetail, type OrderShare } from "@vawe/shared";
 import { env } from "../env";
 
 // An order's share token is "<order id>.<signature>": anyone holding it can see what was entered on
@@ -30,7 +30,7 @@ export function toShare(o: OrderDetail): OrderShare {
     location: o.location,
     pmName: o.pmName,
     pmPhone: o.pmPhone,
-    measuredBy: o.measuredBy,
+    measuredBy: measuredByLabel(o.measuredByType, o.measuredBy),
     siteVisitDate: o.siteVisitDate,
     source: o.source,
     sourceDetail: o.sourceDetail,
@@ -79,7 +79,7 @@ export function shareMessage(s: OrderShare, url: string): string {
     `Firm: ${s.vendorName}`,
     person(s.customerName, s.customerPhone) && `Customer: ${person(s.customerName, s.customerPhone)}`,
     s.projectName && `Project: ${s.projectName}`,
-    s.location && `Location: ${s.location}`,
+    s.location && `City: ${s.location}`,
     person(s.pmName, s.pmPhone) && `Project manager: ${person(s.pmName, s.pmPhone)}`,
     (s.measuredBy || s.siteVisitDate) && `Measured: ${[s.measuredBy, s.siteVisitDate && `site visit ${day(s.siteVisitDate)}`].filter(Boolean).join(" · ")}`,
     `Came from: ${source}`,

@@ -66,7 +66,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
       <Tabs tabs={TABS} value={tab} />
       <div className="mb-4">
-        <VendorSearch initial={sp.q ?? ""} placeholder="Search by order code, vendor, customer, project or location" />
+        <VendorSearch initial={sp.q ?? ""} placeholder="Search by order code, vendor, customer, project or city" />
       </div>
       <PendingFrame>
         {sp.stage && (

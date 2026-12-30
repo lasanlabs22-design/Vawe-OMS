@@ -4,6 +4,7 @@ import type {
   GlassGroup,
   InventoryCategory,
   InventoryUnit,
+  MeasurerType,
   MovementKind,
   OrderFamily,
   OrderSource,
@@ -349,6 +350,7 @@ export interface OrderDetail extends OrderListItem {
   customerPhone: string | null;
   pmName: string | null;
   pmPhone: string | null;
+  measuredByType: MeasurerType | null;
   measuredBy: string | null;
   siteVisitDate: string | null;
   /** When the glass to be bought in was marked procured (null: still to buy, or nothing to buy). */

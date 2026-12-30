@@ -14,6 +14,7 @@ import {
   materialUsage,
   measureEdges,
   noteSchema,
+  ORDER_CITIES,
   ORDER_STAGES,
   orderSchema,
   PAYMENT_TERM_DAYS,
@@ -27,6 +28,7 @@ import {
   type Estimate,
   type GlassGroup,
   type GlassToProcure,
+  type MeasurerType,
   type OrderBoard,
   type OrderCardRow,
   type OrderDetail,
@@ -368,6 +370,7 @@ export async function loadOrderDetail(db: Db, id: string): Promise<OrderDetail |
     location: o.location,
     pmName: o.pmName,
     pmPhone: o.pmPhone,
+    measuredByType: o.measuredByType,
     measuredBy: o.measuredBy,
     siteVisitDate: o.siteVisitDate,
     glassProcuredAt: o.glassProcuredAt?.toISOString() ?? null,
@@ -737,10 +740,40 @@ const totalsOf = (est: Estimate) => ({
 
 // ---------- Writing ----------
 
+/** The city comes from the list. An older order keeps the location typed on it until it's changed. */
+function checkCity(city: string | null | undefined, current: string | null = null) {
+  if (city && city !== current && !ORDER_CITIES.some((c) => c === city)) fail(400, "Choose a city from the list", { field: "location" });
+}
+
+type Measured = { measuredByType?: MeasurerType | null; measuredBy?: string | null; siteVisitDate?: string | null };
+
+/**
+ * Vendor, or a Vawe team member with a name. Only the Vawe team has a site visit date. An order saved
+ * before the choice existed keeps its name and date until one is chosen.
+ */
+function measurerOf(input: Measured, existing?: Measured) {
+  const old = existing && !existing.measuredByType ? existing : null;
+  const type = input.measuredByType ?? null;
+  const name = input.measuredBy ?? null;
+  if (type === "vendor") return { measuredByType: type, measuredBy: null, siteVisitDate: null };
+  if (type === "vawe" && !name) fail(400, "Choose or enter who took the measurement", { field: "measuredBy" });
+  if (!type && name && name !== old?.measuredBy) fail(400, "Choose whether the vendor or a Vawe team member measured", { field: "measuredByType" });
+  return { measuredByType: type, measuredBy: name, siteVisitDate: type || old?.siteVisitDate ? (input.siteVisitDate ?? null) : null };
+}
+
+/** The Vawe team, for "Measurement taken by". Names only, for anyone who can edit orders. */
+orderRoutes.get("/order-staff", edit, async (c) => {
+  const db = await getDb();
+  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.isActive, true)).orderBy(asc(users.name));
+  return c.json(rows);
+});
+
 orderRoutes.post("/orders", edit, async (c) => {
   const me = c.get("user");
   const input = await readBody(c, orderSchema);
   if (input.sourceDetail && !input.source) fail(400, "Choose where the order came from", { field: "source" });
+  checkCity(input.location);
+  const measurer = measurerOf(input);
   const db = await getDb();
   // Before the file checks: a save sent again finds its pictures already attached to the saved order.
   const ticket = ticketParam(c);
@@ -766,8 +799,7 @@ orderRoutes.post("/orders", edit, async (c) => {
         location: input.location ?? null,
         pmName: input.pmName,
         pmPhone: input.pmPhone ?? null,
-        measuredBy: input.measuredBy ?? null,
-        siteVisitDate: input.siteVisitDate ?? null,
+        ...measurer,
         source: input.source,
         sourceDetail: input.sourceDetail ?? null,
         orderDate: input.orderDate,
@@ -799,6 +831,8 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
   const [existing] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!existing) fail(404, "Order not found");
   if (existing.stage === "cancelled") fail(409, "This order is cancelled");
+  checkCity(input.location, existing.location);
+  const measurer = measurerOf(input, existing);
   // The edit form sends the version it opened; if someone saved since, don't overwrite their change.
   const expected = Date.parse(c.req.query("expected") ?? "");
   if (!Number.isNaN(expected) && existing.updatedAt.getTime() !== expected) {
@@ -849,8 +883,7 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       location: input.location ?? null,
       pmName: input.pmName,
       pmPhone: input.pmPhone ?? null,
-      measuredBy: input.measuredBy ?? null,
-      siteVisitDate: input.siteVisitDate ?? null,
+      ...measurer,
       source: input.source,
       sourceDetail: input.sourceDetail ?? null,
       orderDate: input.orderDate,
