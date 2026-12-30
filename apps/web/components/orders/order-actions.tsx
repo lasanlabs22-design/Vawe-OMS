@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Ban, Check, Flame, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Flame, ListOrdered, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
 import { PRODUCTION_STAGES, STAGE_FLOW, STAGE_LABELS, stagePhase, type OrderDetail, type OrderStage } from "@vawe/shared";
 import { api, ApiFailure } from "@/lib/client-api";
 import { Alert, Button, cx, Dialog, Field, Input, Select } from "../ui";
@@ -50,6 +50,8 @@ export function StageTrack({ order }: { order: OrderDetail }) {
   );
 }
 
+const ICON = "w-10 px-0!";
+
 export function OrderActions({ order }: { order: OrderDetail }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<null | "stage" | "hold" | "release" | "cancel">(null);
@@ -94,36 +96,43 @@ export function OrderActions({ order }: { order: OrderDetail }) {
           </Button>
         )}
         {prev && (
-          <Button variant="secondary" onClick={() => run("stage", { stage: prev })} disabled={busy} aria-label={`Back to ${STAGE_LABELS[prev]}`}>
-            <ArrowLeft size={16} /> Back
+          <Button variant="secondary" className={ICON} onClick={() => run("stage", { stage: prev })} disabled={busy} aria-label={`Back to ${STAGE_LABELS[prev]}`} data-tip={`Back to ${STAGE_LABELS[prev]}`}>
+            <ArrowLeft size={18} />
           </Button>
         )}
-        <Button variant="secondary" onClick={() => (setStage(order.stage), setDialog("stage"))}>
-          Set stage…
+        <Button variant="secondary" className={ICON} onClick={() => (setStage(order.stage), setDialog("stage"))} aria-label="Set stage" data-tip="Set stage">
+          <ListOrdered size={18} />
         </Button>
         {order.stage !== "delivered" && order.stage !== "dispatched" &&
           (order.onHold ? (
-            <Button variant="secondary" onClick={() => setDialog("release")}>
-              <PlayCircle size={16} /> Release hold
+            <Button variant="secondary" className={ICON} onClick={() => setDialog("release")} aria-label="Release hold" data-tip="Release hold">
+              <PlayCircle size={18} />
             </Button>
           ) : (
-            <Button variant="secondary" onClick={() => setDialog("hold")}>
-              <PauseCircle size={16} /> Hold for procurement
+            <Button variant="secondary" className={ICON} onClick={() => setDialog("hold")} aria-label="Hold for procurement" data-tip="Hold for procurement">
+              <PauseCircle size={18} />
             </Button>
           ))}
         {order.stage !== "delivered" && order.stage !== "dispatched" && (
-          <Button variant="secondary" onClick={() => run("urgent", { urgent: !order.urgent })} disabled={busy}>
-            <Flame size={16} /> {order.urgent ? "Remove urgent" : "Mark urgent"}
+          <Button
+            variant="secondary"
+            className={ICON}
+            onClick={() => run("urgent", { urgent: !order.urgent })}
+            disabled={busy}
+            aria-label={order.urgent ? "Remove urgent" : "Mark urgent"}
+            data-tip={order.urgent ? "Remove urgent" : "Mark urgent"}
+          >
+            <Flame size={18} />
           </Button>
         )}
         {stagePhase(order.stage) === "pre" && (
-          <Button variant="ghost" onClick={() => run("reprice", {})} disabled={busy} title="Recalculate with the vendor's current prices">
-            <RefreshCw size={15} /> Reprice
+          <Button variant="secondary" className={ICON} onClick={() => run("reprice", {})} disabled={busy} aria-label="Reprice" data-tip="Reprice with the vendor's current prices">
+            <RefreshCw size={17} />
           </Button>
         )}
         {order.stage !== "delivered" && (
-          <Button variant="ghost" className="text-bad hover:bg-bad-soft hover:text-bad" onClick={() => setDialog("cancel")}>
-            <Ban size={15} /> Cancel order
+          <Button variant="danger" className={ICON} onClick={() => setDialog("cancel")} aria-label="Cancel order" data-tip="Cancel order">
+            <Ban size={17} />
           </Button>
         )}
       </div>

@@ -54,7 +54,7 @@ import { addDays, addWorkdays, daysBetween, isDay, toDay, todayIST, whenIST } fr
 import { fail, idParam, readBody, ticketParam } from "../lib/http";
 import { parseJpegDataUrl } from "../lib/photos";
 import { getDefaultRates } from "../lib/settings";
-import { shareMessage, shareToken, toShare } from "../lib/share";
+import { diagramMessage, estimateMessage, shareMessage, shareToken, toShare } from "../lib/share";
 import { requireAccess } from "../middleware/auth";
 import type { AppEnv } from "../types";
 import { loadCatalog } from "./catalog";
@@ -463,13 +463,18 @@ orderRoutes.get("/orders/:id", view, async (c) => {
   return c.json(detail);
 });
 
-// The order's share link and a WhatsApp link that sends its DWG details with it.
+// The order's share link and the WhatsApp links that send its details, estimate or drawings.
 orderRoutes.get("/orders/:id/share", view, async (c) => {
   const detail = await loadOrderDetail(await getDb(), idParam(c));
   if (!detail) fail(404, "Order not found");
   const url = `${env.appOrigin}/s/${shareToken(detail.id)}`;
-  const text = encodeURIComponent(shareMessage(toShare(detail), url));
-  const link: OrderShareLink = { url, whatsappUrl: `https://wa.me/${env.whatsappTo ?? ""}?text=${text}` };
+  const whatsapp = (text: string, to = "") => `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+  const link: OrderShareLink = {
+    url,
+    whatsappUrl: whatsapp(shareMessage(toShare(detail), url), env.whatsappTo ?? ""),
+    estimateUrl: detail.pricing ? whatsapp(estimateMessage(detail)) : null,
+    diagramUrl: whatsapp(diagramMessage(detail, url)),
+  };
   return c.json(link);
 });
 

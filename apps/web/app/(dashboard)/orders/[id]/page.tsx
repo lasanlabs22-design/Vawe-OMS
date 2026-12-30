@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, MessageCircle, PackageCheck, PackageSearch, PauseCircle, Pencil, Phone } from "lucide-react";
+import { ArrowLeft, DraftingCompass, FileText, IndianRupee, MessageCircle, PackageCheck, PackageSearch, PauseCircle, Pencil, Phone } from "lucide-react";
 import {
   canEdit,
   canView,
@@ -28,6 +28,8 @@ import { dateTime, money, moneyExact, number, phone } from "@/lib/format";
 import { apiGet, requireMe } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Order" };
+
+const ICON_LINK = "inline-flex size-10 items-center justify-center rounded-lg border border-line bg-surface hover:bg-surface-2";
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireMe();
@@ -60,17 +62,27 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/orders/${o.id}/dwg`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
-            <FileText size={16} /> DWG & job card
+          <Link href={`/orders/${o.id}/dwg`} className={ICON_LINK} aria-label="DWG & job card" data-tip="DWG & job card">
+            <FileText size={18} />
           </Link>
           {share.ok && (
-            <a href={share.data.whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
-              <MessageCircle size={16} className="text-[#25d366]" /> Send to WhatsApp
+            <a href={share.data.whatsappUrl} target="_blank" rel="noopener noreferrer" className={ICON_LINK} aria-label="Send to WhatsApp" data-tip="Send to WhatsApp">
+              <MessageCircle size={18} className="text-[#25d366]" />
+            </a>
+          )}
+          {share.ok && share.data.estimateUrl && (
+            <a href={share.data.estimateUrl} target="_blank" rel="noopener noreferrer" className={ICON_LINK} aria-label="Share estimation" data-tip="Share estimation">
+              <IndianRupee size={18} className="text-[#25d366]" />
+            </a>
+          )}
+          {share.ok && (
+            <a href={share.data.diagramUrl} target="_blank" rel="noopener noreferrer" className={ICON_LINK} aria-label="Share diagram" data-tip="Share diagram">
+              <DraftingCompass size={18} className="text-[#25d366]" />
             </a>
           )}
           {editable && o.stage !== "cancelled" && (
-            <Link href={`/orders/${o.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-2">
-              <Pencil size={15} /> Edit
+            <Link href={`/orders/${o.id}/edit`} className={ICON_LINK} aria-label="Edit" data-tip="Edit">
+              <Pencil size={17} />
             </Link>
           )}
         </div>

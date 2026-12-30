@@ -258,10 +258,14 @@ export interface GlassToProcure {
   days: number;
 }
 
-/** The order page's share link and the WhatsApp link that sends it. */
+/** The order page's share link and the WhatsApp links that send its details. */
 export interface OrderShareLink {
   url: string;
   whatsappUrl: string;
+  /** The estimate as text (null: the order has no estimate). The person picks the chat. */
+  estimateUrl: string | null;
+  /** The drawings link. The person picks the chat. */
+  diagramUrl: string;
 }
 
 export interface OrderEventView {
