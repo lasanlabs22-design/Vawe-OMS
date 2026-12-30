@@ -48,6 +48,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Send to WhatsApp (order page) | Opens WhatsApp to the `WHATSAPP_TO` number with the order's details as text and a share link; the person taps Send. No WhatsApp Business API yet, so no file or video is attached. Test number for now, set in the API's environment, not in the repo. No price in the message (user's choice) |
 | What a share link shows | `/s/<token>`, no sign-in: everything entered on the order (firm, customer, project, city, project manager and number, where it came from, dates, notes) and each item's specs, DWG drawing and live view (plays once on open). The user chose to include names and phones, knowing a forwarded link shows them too. No prices, payments, stage or history. The token is signed with `SHARE_SECRET`; links can't be revoked one by one, and changing the secret revokes all of them |
 | Live view in the order form | The DWG layout in colour (same box, handle bar, hinges and dividers), so the two always match. Finishes follow the Vawe website's studios. "Champion" is shown as Champagne. Lacquered glass shows ivory, since an item has no lacquer colour field. Digital print shows a sample print |
+| Calculator | In the left menu, for everyone who signs in. A floating box to drag and resize; its place is remembered per device, its sums are not saved. "1200 + 18%" adds 18% of the 1200, as phone calculators do |
 
 ## Shutter order form (client's shutter notes, Dec 2026)
 

@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import { Calculator as CalculatorIcon, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import type { Me } from "@vawe/shared";
 import { MODULE_NAV, OVERVIEW, type NavItem } from "@/lib/modules";
 import { SignOutButton } from "./auth-forms";
 import { LogoMark, Wordmark } from "./brand";
+import { Calculator } from "./calculator";
 import { ThemeToggle } from "./theme-toggle";
 import { Avatar, cx } from "./ui";
 
@@ -21,6 +22,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [calculator, setCalculator] = useState(false);
 
   useEffect(() => {
     try {
@@ -101,6 +103,19 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         </nav>
 
         <div className="space-y-1 border-t border-line p-3">
+          <button
+            type="button"
+            title={collapsed ? "Calculator" : undefined}
+            aria-expanded={calculator}
+            onClick={() => {
+              setCalculator((c) => !c);
+              setMobileOpen(false);
+            }}
+            className={cx(NAV_ITEM, "w-full text-left text-ink-2 hover:bg-surface-2 hover:text-ink", calculator && "bg-surface-2 text-ink", collapsed && "lg:justify-center lg:px-0")}
+          >
+            <CalculatorIcon size={19} className="shrink-0" style={{ color: "var(--chart-4)" }} />
+            <span className={cx("flex-1 truncate", collapsed && "lg:hidden")}>Calculator</span>
+          </button>
           <NavLink item={{ href: "/settings", label: "Settings", icon: Settings, color: "var(--ink-3)" }} active={current?.href === "/settings"} collapsed={collapsed} />
           <div className={cx("mt-2 flex items-center gap-3 rounded-xl p-2", collapsed && "lg:justify-center lg:p-1")}>
             <Avatar name={me.name} src={me.photoUrl} size={34} />
@@ -114,6 +129,8 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
           </div>
         </div>
       </aside>
+
+      {calculator && <Calculator onClose={() => setCalculator(false)} />}
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur sm:px-6">
@@ -145,6 +162,8 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   );
 }
 
+const NAV_ITEM = "group animate-rise relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium transition-colors";
+
 function NavLink({ item, active, collapsed, viewOnly, delay = 0 }: { item: NavItem; active: boolean; collapsed: boolean; viewOnly?: boolean; delay?: number }) {
   const Icon = item.icon;
   return (
@@ -154,7 +173,7 @@ function NavLink({ item, active, collapsed, viewOnly, delay = 0 }: { item: NavIt
       aria-current={active ? "page" : undefined}
       style={{ animationDelay: `${delay}ms` }}
       className={cx(
-        "group animate-rise relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium transition-colors",
+        NAV_ITEM,
         active ? "bg-solid text-on-solid shadow-sm" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
         collapsed && "lg:justify-center lg:px-0",
       )}
