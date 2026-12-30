@@ -28,7 +28,7 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
   return (
     <>
       <style>{`@page { size: A4; margin: 10mm; } @media print { .sheet { box-shadow: none !important; margin: 0 !important; padding: 0 !important; } }`}</style>
-      <PrintBar backHref={`/orders/${o.id}`} title={`${o.code} · DWG & job card`} />
+      <PrintBar backHref={`/orders/${o.id}`} title={`${o.code} · DWG & job card`} fileName={`${o.code} DWG and job card`} />
       <div className="sheet mx-auto my-6 max-w-[900px] bg-white p-8 text-[13px] text-black shadow-xl print:my-0 print:max-w-none">
         <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-4">
           <div className="flex items-center gap-3">

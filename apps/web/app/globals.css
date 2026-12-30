@@ -257,3 +257,27 @@ dialog::backdrop {
   background: rgb(10 10 14 / 0.5);
   backdrop-filter: blur(2px);
 }
+
+/* The name of an icon-only button, shown under it on hover or keyboard focus (not on touch). */
+[data-tip] {
+  position: relative;
+}
+@media (hover: hover) {
+  [data-tip]:is(:hover, :focus-visible)::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    z-index: 40;
+    transform: translateX(-50%);
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--surface);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}

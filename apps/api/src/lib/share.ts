@@ -97,3 +97,25 @@ export function shareMessage(s: OrderShare, url: string): string {
   );
   return [head.join("\n"), ...items, s.notes && `Notes: ${s.notes}`, `Drawings and live view:\n${url}`].filter(Boolean).join("\n\n");
 }
+
+const rupees = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n);
+const heading = (o: OrderDetail, what: string) =>
+  [`*${o.code}* · ${what}`, `Firm: ${o.vendorName}`, o.customerName && `Customer: ${o.customerName}`, o.projectName && `Project: ${o.projectName}`].filter(Boolean).join("\n");
+
+/** "Share estimation": the order's prices as text. The only message that carries money. */
+export function estimateMessage(o: OrderDetail): string {
+  const items = o.items.map((i) =>
+    [`*Item ${i.position} · ${i.orderType}*`, `${i.widthMm} × ${i.heightMm} mm · Qty ${i.quantity}`, `Glass: ${i.glassType}`, `Amount: ${rupees(i.amount)}`].join("\n"),
+  );
+  const totals = [
+    `Subtotal: ${rupees(o.subtotal)}`,
+    o.discountAmount > 0 && `Discount (${o.discountPercent}%): -${rupees(o.discountAmount)}`,
+    `GST (${o.gstPercent}%): ${rupees(o.gstAmount)}`,
+    `*Total: ${rupees(o.total)}*`,
+    o.pricing?.warnings.length && "Some rates are not set yet, so this total is not final.",
+  ].filter(Boolean);
+  return [heading(o, "Estimate"), ...items, totals.join("\n")].join("\n\n");
+}
+
+/** "Share diagram": the link to the order's drawings, no prices. */
+export const diagramMessage = (o: OrderDetail, url: string) => `${heading(o, "Diagram")}\n\nDrawings and live view:\n${url}`;
