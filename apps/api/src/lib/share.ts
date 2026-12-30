@@ -56,6 +56,7 @@ export function toShare(o: OrderDetail): OrderShare {
       hasLock: i.hasLock,
       hingePosition: i.hingePosition,
       profileHinge: i.profileHinge,
+      hingePoints: i.hingePoints,
       hingeFrom: i.hingeFrom,
       hingeMeasure: i.hingeMeasure,
       dividerFrom: i.dividerFrom,

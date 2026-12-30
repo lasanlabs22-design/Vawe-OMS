@@ -15,7 +15,9 @@ import {
   MAX_SECTIONS,
   MEASURER_LABELS,
   MEASURER_TYPES,
+  hingeSpan,
   measureEdges,
+  placeHinges,
   ORDER_CITIES,
   ORDER_SOURCES,
   profileHingeEligible,
@@ -40,6 +42,7 @@ import { LeaveDialog, NotKept } from "../drafts";
 import { DRAFTS, useKeptDraft, type KeptDraft } from "../kept-draft";
 import { PictureField } from "./picture-field";
 import { ShutterLive } from "./shutter-live";
+import { HingeFields, type HingeDraft } from "./hinge-fields";
 import { ShutterSketch } from "./shutter-sketch";
 
 type VendorOption = { id: string; code: string; firmName: string; isWalkIn: boolean; pricingModel: string };
@@ -61,6 +64,8 @@ type ItemDraft = {
   hasLock: boolean;
   hingePosition: string;
   profileHinge: boolean;
+  hinge: HingeDraft;
+  /** How an older order's hinges were measured; not asked any more. */
   hingeFrom: string;
   hingeMeasure: string;
   dividerFrom: string;
@@ -76,6 +81,7 @@ type ItemDraft = {
 /** An order type picked in Order details, with the glass its items may use. Worked out from the items when an order is opened. */
 type Category = { key: number; orderType: string; glass: string[] };
 
+const NO_HINGES: HingeDraft = { start: "", end: "", between: [] };
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
 // A frame colour that means "no profile", so never a new item's first choice.
 const NO_PROFILE = "No Profile Only Glass";
@@ -103,6 +109,7 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     hasLock: false,
     hingePosition: defaultHingePosition("Right"),
     profileHinge: false,
+    hinge: NO_HINGES,
     hingeFrom: "",
     hingeMeasure: "",
     dividerFrom: "",
@@ -176,6 +183,13 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           hasLock: i.hasLock,
           hingePosition: i.hingePosition ?? defaultHingePosition(i.handlePosition),
           profileHinge: i.profileHinge ?? false,
+          hinge: i.hingePoints
+            ? {
+                start: String(i.hingePoints[0]),
+                end: String(hingeSpan(i.hingePosition ?? "", i.widthMm, i.heightMm) - i.hingePoints.at(-1)!),
+                between: i.hingePoints.slice(1).map((p, n) => String(p - i.hingePoints![n]!)),
+              }
+            : NO_HINGES,
           hingeFrom: i.hingeFrom ?? "",
           hingeMeasure: i.hingeMeasure ?? "",
           dividerFrom: i.dividerFrom ?? "",
@@ -239,7 +253,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
         if (ot?.family === "sliding" && !SLIDING_DIVIDERS.includes(next.divider)) next.divider = "No Divider";
         // The client's shutter notes.
         if (patch.handlePosition) next.hingePosition = defaultHingePosition(next.handlePosition);
-        if (!measureEdges(next.hingePosition).includes(next.hingeFrom)) next.hingeFrom = "";
+        // Hinges moved between a side and the top or bottom are measured along the other length.
+        if (measureEdges(next.hingePosition)[0] !== measureEdges(it.hingePosition)[0]) Object.assign(next, { hinge: NO_HINGES, hingeFrom: "", hingeMeasure: "" });
         if (patch.orderType || patch.widthMm !== undefined || patch.heightMm !== undefined) next.sizeConfirmed = false;
         if (patch.orderType && ot) next.glassProcurement = isFtc(ot.name);
         // Sliding divisions come from the uploaded design, so the divider field is hidden: start it clear.
@@ -301,7 +316,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
   function addItem() {
     const key = newKey();
     const last = items[items.length - 1];
-    const item = blankItem(catalog, key, last ? { ...last, key: undefined, widthMm: "", heightMm: "", quantity: "1", sizeConfirmed: false, sections: [], measurementFileId: null, designFileId: null, glassFileId: null, hingeMeasure: "", dividerMeasure: "" } : {});
+    const item = blankItem(catalog, key, last ? { ...last, key: undefined, widthMm: "", heightMm: "", quantity: "1", sizeConfirmed: false, sections: [], measurementFileId: null, designFileId: null, glassFileId: null, hinge: NO_HINGES, hingeFrom: "", hingeMeasure: "", dividerMeasure: "" } : {});
     setItems((l) => [...l, item]);
     const empty = categories.find((c) => !items.some((i) => i.orderType === c.orderType));
     if (empty) updateItem(key, { orderType: empty.orderType, ...fitGlass(item, empty.glass) });
@@ -320,6 +335,21 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
       if (unused) return { field, message: `No ${c.orderType} item uses ${unused}. Choose it on an item, or remove it` };
     }
     return null;
+  }
+
+  /** An item's hinge places once they're measured, and what's wrong with them, if anything. Nothing is wrong until the size is in. */
+  function hingesOf(it: ItemDraft) {
+    const holes = Number(it.hingeHoles);
+    const span = hingeSpan(it.hingePosition, Number(it.widthMm), Number(it.heightMm));
+    const mm = (v?: string) => (v ? Number(v) : null);
+    const between = Array.from({ length: holes - 1 }, (_, i) => mm(it.hinge.between[i]));
+    const placed = placeHinges(mm(it.hinge.start), mm(it.hinge.end), between, it.hingePosition, span);
+    const typed = !!it.hinge.start || !!it.hinge.end || between.some((b) => b !== null);
+    const profile = typeOf(it.orderType)?.family === "profile_shutter";
+    // Optional with 2 hinges. An older order keeps its measurement as text until the hinges are entered.
+    const asked = profile && span > 0 && (typed || (holes > 2 && !it.hingeMeasure));
+    const good = profile && "points" in placed ? placed : null;
+    return { holes, typed, points: good?.points ?? null, even: good?.between ?? null, issue: asked && "issue" in placed ? placed.issue : null };
   }
 
   /** After a size is entered: confirm sizes outside the limits, then offer to send glass taller than stock to procurement. */
@@ -374,6 +404,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
       if (issue.field.startsWith("category.")) document.getElementById("category")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
+    const badHinges = lockedItems ? -1 : items.findIndex((it) => hingesOf(it).issue);
+    if (badHinges >= 0) return setError({ field: `items.${badHinges}`, message: `Item ${badHinges + 1}: ${hingesOf(items[badHinges]!).issue}` });
     // A size outside the limits must be confirmed first (the API refuses it otherwise).
     for (const it of items) {
       const ot = typeOf(it.orderType);
@@ -384,7 +416,10 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
     setError(null);
     try {
       await settled();
-      const body = { vendorId, ...details, urgent, items: items.map(({ key: _k, sections, ...i }) => ({ ...i, sections: sections.length ? sections : null })) };
+      const body = { vendorId, ...details, urgent, items: items.map((it) => {
+        const { key: _k, sections, hinge: _h, ...i } = it;
+        return { ...i, sections: sections.length ? sections : null, hingePoints: hingesOf(it).points };
+      }) };
       const saved = order ? await api<OrderDetail>("PATCH", `/v1/orders/${order.id}?expected=${encodeURIComponent(order.updatedAt)}`, body) : await api<OrderDetail>("POST", `/v1/orders?ticket=${ticket.current}&draft=${kept!.id}`, body);
       go(`/orders/${saved.id}`);
       router.refresh();
@@ -641,7 +676,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           const h = Number(it.heightMm);
           const issues = ot && w > 0 && h > 0 ? sizeIssues(ot.family, w, h) : [];
           const limits = ot ? SIZE_LIMITS[ot.family] : null;
-          const edges = measureEdges(it.hingePosition);
+          const hinges = hingesOf(it);
           const hingeSide = it.handlePosition.toLowerCase();
           return (
             <Card key={it.key} className={cx("animate-rise p-4 sm:p-5", err && "border-bad")}>
@@ -767,38 +802,36 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                     </p>
                   )}
 
-                  {/* Asked only when it applies: more than 2 hinges, or a divider. */}
-                  {!sliding && (Number(it.hingeHoles) > 2 || it.divider !== "No Divider") && (
+                  {!sliding && (
+                    <div className="space-y-3 rounded-xl bg-surface-2/60 p-3">
+                      <div>
+                        <p className="text-sm font-medium">
+                          Hinge measurements (mm){hinges.holes === 2 && <span className="font-normal text-ink-3"> (optional)</span>}
+                        </p>
+                        {hinges.even && it.hinge.between.filter(Boolean).length < hinges.holes - 1 && <p className="text-[13px] text-ink-3">Numbers in grey are spaced evenly. Type over any that are different.</p>}
+                        {it.hingeMeasure && !hinges.typed && (
+                          <p className="text-[13px] text-warn">
+                            Entered before: {it.hingeMeasure}
+                            {it.hingeFrom && ` from ${it.hingeFrom.toLowerCase()}`}
+                          </p>
+                        )}
+                      </div>
+                      <HingeFields id={id} value={it.hinge} holes={hinges.holes} hingePosition={it.hingePosition} even={hinges.even} onChange={(hinge) => updateItem(it.key, { hinge })} />
+                      {it.hinge.start && it.hinge.end && hinges.issue && <p className="text-[13px] text-bad first-letter:uppercase">{hinges.issue}</p>}
+                    </div>
+                  )}
+                  {!sliding && it.divider !== "No Divider" && (
                     <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-2/60 p-3 sm:grid-cols-4">
-                      {Number(it.hingeHoles) > 2 && (
-                        <>
-                          <Field label="Hinges measured from" htmlFor={id("hf")}>
-                            <Select id={id("hf")} value={it.hingeFrom} onChange={(e) => updateItem(it.key, { hingeFrom: e.target.value })}>
-                              <option value="">Choose…</option>
-                              {edges.map((e) => (
-                                <option key={e}>{e}</option>
-                              ))}
-                            </Select>
-                          </Field>
-                          <Field label="Hinge measurement (mm)" htmlFor={id("hm")}>
-                            <Input id={id("hm")} value={it.hingeMeasure} onChange={(e) => updateItem(it.key, { hingeMeasure: e.target.value })} placeholder="e.g. 100, 700, 1400" />
-                          </Field>
-                        </>
-                      )}
-                      {it.divider !== "No Divider" && (
-                        <>
-                          <Field label="Divider measured from" htmlFor={id("df")}>
-                            <Select id={id("df")} value={it.dividerFrom} onChange={(e) => updateItem(it.key, { dividerFrom: e.target.value })}>
-                              <option value="">Choose…</option>
-                              <option>Top</option>
-                              <option>Bottom</option>
-                            </Select>
-                          </Field>
-                          <Field label="Divider measurement (mm)" htmlFor={id("dm")}>
-                            <Input id={id("dm")} value={it.dividerMeasure} onChange={(e) => updateItem(it.key, { dividerMeasure: e.target.value })} placeholder="e.g. 450" />
-                          </Field>
-                        </>
-                      )}
+                      <Field label="Divider measured from" htmlFor={id("df")}>
+                        <Select id={id("df")} value={it.dividerFrom} onChange={(e) => updateItem(it.key, { dividerFrom: e.target.value })}>
+                          <option value="">Choose…</option>
+                          <option>Top</option>
+                          <option>Bottom</option>
+                        </Select>
+                      </Field>
+                      <Field label="Divider measurement (mm)" htmlFor={id("dm")}>
+                        <Input id={id("dm")} value={it.dividerMeasure} onChange={(e) => updateItem(it.key, { dividerMeasure: e.target.value })} placeholder="e.g. 450" />
+                      </Field>
                     </div>
                   )}
 
@@ -868,7 +901,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                     // White paper fills the panel; the drawing grows to fit it (the grid row sets the height on wide screens).
                     <div className="relative h-80 w-full self-stretch rounded-lg bg-white 2xl:h-auto">
                       <div className="absolute inset-2">
-                        <ShutterSketch item={{ family: ot.family, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: it.hingePosition }} fill />
+                        <ShutterSketch item={{ family: ot.family, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: it.hingePosition, hingePoints: hinges.points }} fill />
                       </div>
                     </div>
                   ) : (
@@ -877,7 +910,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                 </div>
               </fieldset>
               {w > 0 && h > 0 && ot && it.glassType && (
-                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition }} />
+                <ShutterLive item={{ family: ot.family, frameType: it.frameType, frameColour: it.frameColour, glassType: it.glassType, widthMm: w, heightMm: h, handlePosition: it.handlePosition, handleType: it.handleType, divider: it.divider, hingeHoles: Number(it.hingeHoles), quantity: Number(it.quantity) || 1, hingePosition: sliding ? null : it.hingePosition, hingePoints: hinges.points }} />
               )}
             </Card>
           );

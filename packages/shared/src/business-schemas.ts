@@ -162,6 +162,8 @@ export const orderItemSchema = z.object({
   /** Profile shutters: hinge side, whether Vawe fits profile hinges, and where extra hinges and dividers go. */
   hingePosition: text(20),
   profileHinge: z.boolean().nullable().optional(),
+  /** Each hinge's distance in mm from the top (or left), hinge 1 first. */
+  hingePoints: z.array(z.number().int("Hinge measurements in whole mm")).max(6).nullable().optional(),
   hingeFrom: text(10),
   hingeMeasure: text(120),
   dividerFrom: text(10),

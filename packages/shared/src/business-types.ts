@@ -184,6 +184,8 @@ export interface OrderItemView {
   /** Null on items made before hinge position was asked: the drawing then puts hinges across from the handle. */
   hingePosition: string | null;
   profileHinge: boolean | null;
+  /** Each hinge's distance in mm from the top (or left), hinge 1 first. Older items have hingeFrom and hingeMeasure instead. */
+  hingePoints: number[] | null;
   hingeFrom: string | null;
   hingeMeasure: string | null;
   dividerFrom: string | null;
@@ -217,6 +219,7 @@ export type OrderShareItem = Pick<
   | "hasLock"
   | "hingePosition"
   | "profileHinge"
+  | "hingePoints"
   | "hingeFrom"
   | "hingeMeasure"
   | "dividerFrom"
