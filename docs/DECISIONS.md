@@ -59,7 +59,7 @@ The full comparison is in [SHUTTER-ORDER-NOTES.md](SHUTTER-ORDER-NOTES.md).
 | Profile shutter maximum width | 600 mm (**confirmed by the client, 17 Dec**) |
 | Units | Sizes in mm; only stock glass in feet (8 ft = 2438 mm) |
 | Outside the usual size | Sliding 600 to 1200 mm wide, profile up to 600 mm wide, both up to 2950 mm high. Outside these a dialog asks to confirm. Once confirmed the order goes ahead and the item shows "over size (confirmed)" |
-| "FTC" | The workbook's "FTC Sliding" order type. Its glass starts as "to be procured" (can be unticked) |
+| "FTC" | The workbook's "FTC Sliding" order type. Its glass starts as "to be procured" (can be unticked). It has no frame type (client request, Dec 2026): the field is empty and greyed out, and nothing is saved for it. Orders saved before that keep the "FTC" frame type until their items are changed |
 | "Push to procurement" | Marks the item's glass "to be procured". It does not hold the order. On save, Procurement is told through the order's history and the Overview's Procurement card. Anyone with Orders edit marks it "Glass procured". Changing the glass that's needed puts it back on the list |
 | Glass above 8 ft | Asked for any item with glass, profile or sliding, once per height |
 | Sliding divisions | The divider is hidden on sliding items. After a design is uploaded, staff choose how many sections it has (1 to 12, numbered left to right, top to bottom) and an insert material for each, from the glass list |

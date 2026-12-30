@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderItemSchema } from "./business-schemas";
-import { defaultHingePosition, deliveryDays, isDesignGlass, isFtc, measureEdges, profileHingeEligible, sizeIssues } from "./domain";
+import { defaultHingePosition, deliveryDays, frameTypeFor, isDesignGlass, isFtc, measureEdges, profileHingeEligible, sizeIssues } from "./domain";
 
 test("size limits: sliding 600 to 1200 mm wide, profile up to 600 mm, both up to 2950 mm high", () => {
   assert.deepEqual(sizeIssues("sliding", 900, 2400), []);
@@ -26,6 +26,11 @@ test("profile hinge applies to 20 mm, air and pin hinge profiles only", () => {
   assert.ok(profileHingeEligible("25mm Air Hinge"));
   assert.ok(!profileHingeEligible("45 MM"));
   assert.ok(!profileHingeEligible("50 MM Bella"));
+});
+
+test("only FTC Sliding has no frame type", () => {
+  assert.equal(frameTypeFor("FTC Sliding", "45 MM"), "");
+  for (const other of ["Ghost Sliding", "Profile Shutter", "FTC Shutter"]) assert.equal(frameTypeFor(other, "45 MM"), "45 MM");
 });
 
 test("FTC and design glass are recognised by name", () => {

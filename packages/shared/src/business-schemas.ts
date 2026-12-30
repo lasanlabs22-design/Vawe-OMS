@@ -145,7 +145,8 @@ export const followupUpdateSchema = z.object({
 
 export const orderItemSchema = z.object({
   orderType: required("the order type", 80),
-  frameType: required("the frame type", 80),
+  /** Empty for FTC Sliding; the API asks for it on the others. */
+  frameType: z.string().trim().max(80),
   frameColour: required("the frame colour", 80),
   glassType: required("the glass type", 80),
   widthMm: z.coerce.number({ message: "Enter the width" }).int("Width in whole mm").min(50, "Width looks too small").max(10000, "Width looks too big"),

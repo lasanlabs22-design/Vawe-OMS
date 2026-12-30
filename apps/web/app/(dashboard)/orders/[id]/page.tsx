@@ -183,7 +183,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
                   <Spec label="Size (W × H)" value={`${it.widthMm} × ${it.heightMm} mm${it.sizeConfirmed ? ", over size (confirmed)" : ""}`} />
                   <Spec label={it.family === "sliding" ? "Sliders" : "Shutters"} value={`${it.quantity} · ${number(it.sqft, 1)} sq ft`} />
-                  <Spec label="Profile" value={`${it.frameType} ${it.frameColour}`} />
+                  <Spec label="Profile" value={[it.frameType, it.frameColour].filter(Boolean).join(" ")} />
                   <Spec label="Glass" value={`${it.glassType}${it.glassProcurement ? ", to be procured" : ""}`} />
                   <Spec label="Handle" value={`${it.handleType} ${it.handleColour} · ${it.handlePosition}`} />
                   {itemExtras(it).map((e) => (
@@ -213,7 +213,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               {o.pricing.groups.map((g) => (
                 <div key={g.key} className="text-[13px]">
                   <p className="font-medium">
-                    {g.frameType} · {g.handleType} · {g.glassType}
+                    {[g.frameType, g.handleType, g.glassType].filter(Boolean).join(" · ")}
                   </p>
                   {g.lines.map((l) => (
                     <p key={l.label} className="flex justify-between gap-2 text-ink-2 tabular-nums">

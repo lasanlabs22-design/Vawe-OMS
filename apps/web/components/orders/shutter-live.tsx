@@ -38,9 +38,9 @@ const metal = (name: string): Ramp => METALS[name.trim().toLowerCase()] ?? METAL
 const noProfile = (colour: string) => /no profile/i.test(colour);
 
 // Frame width in drawing points: the box edge is 3 pt in the DWG, and wider profiles draw wider
-// (20 MM 3 pt, 45 MM 5.4 pt, 55 MM 6.6 pt). FTC sliding frames count as 40 mm.
+// (20 MM 3 pt, 45 MM 5.4 pt, 55 MM 6.6 pt). FTC sliding frames (no frame type) count as 40 mm.
 function framePt(frameType: string) {
-  const mm = /ftc/i.test(frameType) ? 40 : parseInt(frameType, 10) || 30;
+  const mm = !frameType || /ftc/i.test(frameType) ? 40 : parseInt(frameType, 10) || 30;
   return Math.max(3, mm * 0.12);
 }
 
@@ -374,7 +374,8 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
   const ease = "cubic-bezier(.45,0,.2,1)";
   const qty = Math.max(1, Math.round(item.quantity) || 1);
   const noHandle = /no handle/i.test(item.handleType);
-  const summary = `${item.frameType} · ${item.frameColour} · ${item.glassType} · ${item.handleType} (${item.handleColour}, ${item.handlePosition})`;
+  const frame = [item.frameType, item.frameColour].filter(Boolean).join(" · ");
+  const summary = `${frame} · ${item.glassType} · ${item.handleType} (${item.handleColour}, ${item.handlePosition})`;
 
   return (
     <section className="mt-4 overflow-hidden rounded-xl border border-line" aria-label="Live view">
@@ -425,7 +426,7 @@ export function ShutterLive({ item, autoPlay = false }: { item: LiveItem; autoPl
       </div>
 
       <dl className="flex flex-wrap gap-x-5 gap-y-1.5 px-3 py-2.5 text-[12px]">
-        <Spec label="Frame" swatch={noProfile(item.frameColour) ? undefined : metal(item.frameColour)[1]} value={noProfile(item.frameColour) ? "No profile, glass only" : `${item.frameType} · ${item.frameColour}`} />
+        <Spec label="Frame" swatch={noProfile(item.frameColour) ? undefined : metal(item.frameColour)[1]} value={noProfile(item.frameColour) ? "No profile, glass only" : frame} />
         <Spec label="Glass" swatch={glassSwatch(item.glassType)} value={item.glassType} />
         <Spec label="Handle" swatch={noHandle ? undefined : metal(item.handleColour)[1]} value={noHandle ? "No handle" : `${item.handleType} · ${item.handleColour} · ${item.handlePosition}`} />
         {(!sliding || !/no divider/i.test(item.divider)) && <Spec label="Divider" value={item.divider} />}

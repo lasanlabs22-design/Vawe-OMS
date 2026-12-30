@@ -89,7 +89,7 @@ export function shareMessage(s: OrderShare, url: string): string {
     [
       `*Item ${i.position} · ${i.orderType}*`,
       `${i.widthMm} × ${i.heightMm} mm · Qty ${i.quantity}`,
-      `Profile: ${i.frameType} ${i.frameColour}`,
+      `Profile: ${[i.frameType, i.frameColour].filter(Boolean).join(" ")}`,
       `Glass: ${i.glassType}`,
       `Handle: ${i.handleType} ${i.handleColour} (${i.handlePosition})`,
       ...itemExtras(i).map((e) => `${e.label}: ${e.value}`),

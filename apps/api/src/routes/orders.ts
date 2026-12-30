@@ -9,10 +9,12 @@ import {
   deliveryDays,
   estimate,
   estimatePreviewSchema,
+  frameTypeFor,
   glassProcurementNote,
   HINGE_POSITIONS,
   holdSchema,
   isDesignGlass,
+  isFtcSliding,
   materialUsage,
   measureEdges,
   noteSchema,
@@ -541,7 +543,11 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
   return items.map((it, i) => {
     const row = i + 1;
     const ot = pick(catalog.orderTypes, it.orderType, "order type", row);
-    pick(catalog.frameTypes, it.frameType, "frame type", row);
+    const frameType = frameTypeFor(ot.name, it.frameType);
+    if (!isFtcSliding(ot.name)) {
+      if (!frameType) fail(400, `Item ${row}: choose the frame type`, { field: `items.${i}` });
+      pick(catalog.frameTypes, frameType, "frame type", row);
+    }
     pick(catalog.frameColours, it.frameColour, "frame colour", row);
     const glass = pick(catalog.glassTypes, it.glassType, "glass type", row);
     pick(catalog.handlePositions, it.handlePosition, "handle position", row);
@@ -566,6 +572,7 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
 
     const out: ResolvedItem = {
       ...it,
+      frameType,
       family: ot.family,
       glassGroup: glass.glassGroup,
       sizeConfirmed: issues.length > 0,
@@ -971,11 +978,14 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
   return c.json(await loadOrderDetail(db, id));
 });
 
-/** What an item is, to tell if the items changed. Items saved before hinge position existed count as hinged across from the handle. */
+/**
+ * What an item is, to tell if the items changed. Items saved before hinge position existed count as
+ * hinged across from the handle, and FTC Sliding items saved with a frame type count as having none.
+ */
 function itemKey(i: OrderItemData | typeof orderItems.$inferSelect) {
   return JSON.stringify([
     i.orderType,
-    i.frameType,
+    frameTypeFor(i.orderType, i.frameType),
     i.frameColour,
     i.glassType,
     Number(i.widthMm),

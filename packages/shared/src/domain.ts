@@ -60,6 +60,9 @@ export const profileHingeEligible = (frameType: string) => /^20\s*mm|air|pin/i.t
 
 /** Most FTC sliding glass is bought in, so its glass starts marked "to be procured". */
 export const isFtc = (orderType: string) => /\bftc\b/i.test(orderType);
+/** Frame types have nothing to do with FTC Sliding, so its frame type is always empty. */
+export const isFtcSliding = (orderType: string) => /\bftc sliding\b/i.test(orderType);
+export const frameTypeFor = (orderType: string, frameType: string) => (isFtcSliding(orderType) ? "" : frameType);
 
 /** Decorative glass that needs a reference picture (etched design, digital print, pattern). */
 export const isDesignGlass = (glassType: string) => /etched|digital print|pattern/i.test(glassType);

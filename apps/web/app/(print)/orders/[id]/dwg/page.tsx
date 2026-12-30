@@ -147,7 +147,7 @@ export default async function DwgPage({ params }: { params: Promise<{ id: string
               </div>
               <figcaption className="mt-2 space-y-0.5 text-[11.5px] leading-snug">
                 <p>
-                  <b>Profile:</b> {it.frameType} {it.frameColour} Profile
+                  <b>Profile:</b> {[it.frameType, it.frameColour].filter(Boolean).join(" ")} Profile
                 </p>
                 <p>
                   <b>Glass:</b> {it.glassType}

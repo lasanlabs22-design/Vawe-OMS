@@ -9,7 +9,9 @@ import {
   HINGE_HOLE_OPTIONS,
   HINGE_POSITIONS,
   isDesignGlass,
+  frameTypeFor,
   isFtc,
+  isFtcSliding,
   MAX_SECTIONS,
   MEASURER_LABELS,
   MEASURER_TYPES,
@@ -81,12 +83,14 @@ const NO_PROFILE = "No Profile Only Glass";
 /** The "Someone else" choice in the team member list. */
 const OTHER = "__other";
 
+const firstFrameType = (catalog: Catalog) => catalog.frameTypes.find((f) => f.isActive)?.name ?? "";
+
 function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): ItemDraft {
   const ot = catalog.orderTypes.find((o) => o.isActive)!;
   const colour = catalog.frameColours.find((f) => f.isActive && f.name !== NO_PROFILE)?.name ?? "";
-  return {
+  const item = {
     orderType: ot?.name ?? "",
-    frameType: catalog.frameTypes.find((f) => f.isActive)?.name ?? "",
+    frameType: firstFrameType(catalog),
     frameColour: colour,
     handleColour: colour,
     glassType: "",
@@ -114,6 +118,7 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     ...from,
     key,
   };
+  return { ...item, frameType: frameTypeFor(item.orderType, item.frameType) };
 }
 
 /** What the size dialog or the glass dialog is asking about. */
@@ -159,7 +164,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
       ? order.items.map((i, n) => ({
           key: n + 1,
           orderType: i.orderType,
-          frameType: i.frameType,
+          frameType: frameTypeFor(i.orderType, i.frameType),
           frameColour: i.frameColour,
           glassType: i.glassType,
           widthMm: String(i.widthMm),
@@ -230,6 +235,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
         const ot = typeOf(next.orderType);
         // Handle types belong to the order type.
         if (patch.orderType && ot && !ot.handleTypes.some((h) => h.name === next.handleType)) next.handleType = ot.handleTypes.find((h) => h.isActive)?.name ?? "";
+        // FTC Sliding has no frame type; the others need one again.
+        if (patch.orderType) next.frameType = frameTypeFor(next.orderType, next.frameType || firstFrameType(catalog));
         // The handle colour follows the frame colour until it's chosen separately.
         if (patch.frameColour && it.handleColour === it.frameColour && patch.frameColour !== NO_PROFILE) next.handleColour = patch.frameColour;
         // The workbook's rules, applied as you type.
@@ -677,7 +684,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                       </Select>
                     </Field>
                     <Field label={sliding ? "Frame type" : "Profile type"} htmlFor={id("ft")}>
-                      <Select id={id("ft")} value={it.frameType} onChange={(e) => updateItem(it.key, { frameType: e.target.value })}>
+                      <Select id={id("ft")} value={it.frameType} disabled={isFtcSliding(it.orderType)} onChange={(e) => updateItem(it.key, { frameType: e.target.value })}>
+                        {!it.frameType && <option value="" />}
                         {opts(catalog.frameTypes, it.frameType).map((o) => (
                           <option key={o.id}>{o.name}</option>
                         ))}
@@ -922,7 +930,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
               {estimate.groups.map((g) => (
                 <div key={g.key} className="text-[13px]">
                   <p className="font-medium">
-                    {g.frameType} · {g.glassType}
+                    {[g.frameType, g.glassType].filter(Boolean).join(" · ")}
                   </p>
                   {g.lines.map((l) => (
                     <p key={l.label} className="flex justify-between gap-2 text-ink-2">
