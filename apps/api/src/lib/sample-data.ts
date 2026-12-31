@@ -23,6 +23,7 @@ import {
 import {
   defaultHingePosition,
   isDesignGlass,
+  goesWith,
   isFtc,
   ORDER_CITIES,
   PAYMENT_TERM_DAYS,
@@ -139,7 +140,7 @@ async function create(db: Db, api: Call): Promise<void> {
   };
   const profileType = active(catalog.orderTypes.filter((o) => o.family === "profile_shutter"))[0]!;
   const slidingType = active(catalog.orderTypes.filter((o) => o.family === "sliding" && isFtc(o.name)))[0]!;
-  const colours = active(catalog.frameColours, ["Black", "Champion", "Rose Gold", "Gold", "Brush Gold", "CP Brush"]);
+  const colours = active(catalog.frameColours, ["Black", "Champion", "Rose Gold", "Gold", "Brush Gold", "CP Brush", "Grey", "Brown", "Teal Green"]);
   const glassFor = (groups: string[]) => active(catalog.glassTypes.filter((g) => groups.includes(g.glassGroup) && !isDesignGlass(g.name)));
   const profileGlass = glassFor(["regular", "fluted"]);
   const slidingGlass = glassFor(["regular", "fluted", "lacquered", "laminate_insertion", "cane", "laminate_glass"]);
@@ -150,17 +151,18 @@ async function create(db: Db, api: Call): Promise<void> {
     const hingePosition = defaultHingePosition(handlePosition);
     const hingeHoles = rand() < 0.6 ? 2 : between(3, 4);
     const divider = rand() < 0.7 ? noDivider : pick(active(catalog.dividers, ["Single Center Line", "Double Center Line"])).name;
-    const colour = pick(colours).name;
+    const frameType = pick(active(catalog.frameTypes, ["45 MM", "20 MM", "20 MM CNC", "50 MM Bella", "55 MM Leather"])).name;
+    const profile = { orderType: profileType.name, family: profileType.family, frameType };
     const heightMm = between(700, 2400);
     return {
       orderType: profileType.name,
-      frameType: pick(active(catalog.frameTypes, ["45 MM", "20 MM", "20 MM CNC", "50 MM Bella", "55 MM Leather"])).name,
-      frameColour: colour,
+      frameType,
+      frameColour: pick(active(colours.filter((c) => goesWith(profile, "colours", c.name)))).name,
       glassType: pick(profileGlass).name,
       widthMm: between(380, 600),
       heightMm,
       handlePosition,
-      handleType: pick(active(profileType.handleTypes)).name,
+      handleType: pick(active(profileType.handleTypes.filter((h) => goesWith(profile, "handles", h.name)))).name,
       divider,
       hingeHoles,
       quantity: between(1, 6),
@@ -171,16 +173,16 @@ async function create(db: Db, api: Call): Promise<void> {
   }
 
   function slidingItem(): OrderItemInput {
-    const colour = pick(colours).name;
+    const profile = { orderType: slidingType.name, family: slidingType.family, frameType: "" };
     return {
       orderType: slidingType.name,
       frameType: "",
-      frameColour: colour,
+      frameColour: pick(active(colours.filter((c) => goesWith(profile, "colours", c.name)))).name,
       glassType: pick(slidingGlass).name,
       widthMm: between(600, 1200),
       heightMm: between(1900, 2700),
       handlePosition: pick(active(catalog.handlePositions, ["Right", "Left"])).name,
-      handleType: pick(active(slidingType.handleTypes)).name,
+      handleType: pick(active(slidingType.handleTypes.filter((h) => goesWith(profile, "handles", h.name)))).name,
       divider: pick(active(catalog.dividers, ["No Divider", "Double Center Line", "Top and Bottom"])).name,
       hingeHoles: 2,
       quantity: between(1, 3),

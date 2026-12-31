@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderItemSchema } from "./business-schemas";
 import type { OrderShareItem } from "./business-types";
-import { defaultHingePosition, deliveryDays, frameTypeFor, hingeIssue, hingeSpan, isDesignGlass, isFtc, measureEdges, placeHinges, profileHingeEligible, sizeIssues } from "./domain";
+import { defaultHingePosition, deliveryDays, frameTypeFor, goesWith, hingeIssue, hingeSpan, isDesignGlass, isFtc, measureEdges, placeHinges, profileHingeEligible, sizeIssues } from "./domain";
 import { itemExtras } from "./item-text";
 
 test("size limits: sliding 600 to 1200 mm wide, profile up to 600 mm, both up to 2950 mm high", () => {
@@ -84,8 +84,33 @@ test("order items take 2 to 6 hinge holes", () => {
   assert.ok(!orderItemSchema.safeParse({ ...base, hingeHoles: 7 }).success);
 });
 
-test("delivery takes 3 working days for profile shutters with everyday glass, else 10", () => {
-  const item = (family: "profile_shutter" | "sliding", glassGroup: "regular" | "fluted" | "laminate_glass" | "lacquered", glassType: string) => ({ family, glassGroup, glassType });
+test("each profile has its own handles and colours", () => {
+  const offered = (frameType: string, kind: "handles" | "colours", names: string[], orderType = "Profile Shutter") =>
+    names.filter((n) => goesWith({ orderType, family: orderType === "Profile Shutter" ? "profile_shutter" : "sliding", frameType }, kind, n));
+  const handles = ["G Handle", "I Handle", "CNC Handle 200MM", "CNC Hockey 200MM", "CNC D Handle", "CNC Vertical Concealed", "Bella 3000 MM", "Leather Rod", "Leather Concealed", "Air Hinge L 200MM"];
+  assert.deepEqual(offered("45 MM", "handles", handles), ["G Handle", "I Handle"]);
+  assert.deepEqual(offered("20 MM", "handles", handles), ["I Handle"]);
+  assert.deepEqual(offered("20 MM CNC", "handles", handles), ["CNC Handle 200MM", "CNC Hockey 200MM", "CNC D Handle", "CNC Vertical Concealed"]);
+  assert.deepEqual(offered("50 MM Bella", "handles", handles), ["Bella 3000 MM"]);
+  assert.deepEqual(offered("55 MM Leather", "handles", handles), ["Leather Rod", "Leather Concealed"]);
+  assert.deepEqual(offered("25 MM Air Hinge (30 kg)", "handles", handles), ["Air Hinge L 200MM"]);
+  const colours = ["Black", "Brush Gold", "Rose Gold", "Gold", "Champion", "CP Brush", "Electro Champagne", "Aluminum", "Grey", "Brown", "Teal Green"];
+  assert.deepEqual(offered("45 MM", "colours", colours), colours.slice(0, 9));
+  assert.deepEqual(offered("20 MM", "colours", colours), colours.slice(0, 5));
+  for (const p of ["20 MM CNC", "50 MM Bella", "25 MM Air Hinge (25 kg)"]) assert.deepEqual(offered(p, "colours", colours), colours.slice(0, 3));
+  assert.deepEqual(offered("55 MM Leather", "colours", colours), ["Grey", "Brown", "Teal Green"]);
+  // Wardrobe sliding.
+  assert.deepEqual(offered("", "handles", ["C Handle", "H Handle", "I Handle", "T Handle"], "FTC Sliding"), ["C Handle", "H Handle", "T Handle"]);
+  assert.deepEqual(offered("", "colours", colours, "FTC Sliding"), ["Black", "Brush Gold", "Rose Gold", "Champion", "Electro Champagne"]);
+  // Not in the client's note: nothing is held back.
+  assert.deepEqual(offered("45 MM", "colours", colours, "Ghost Sliding"), colours);
+  assert.deepEqual(offered("Pasting", "handles", handles), handles);
+  assert.deepEqual(offered("20 MM CNC", "handles", ["No Handle", "New Handle"]), ["No Handle", "New Handle"]);
+  assert.deepEqual(offered("55 MM Leather", "colours", ["No Profile Only Glass"]), ["No Profile Only Glass"]);
+});
+
+test("delivery takes 3 working days for 45 and 20 mm profile shutters with everyday glass, else 10", () => {
+  const item = (family: "profile_shutter" | "sliding", glassGroup: "regular" | "fluted" | "laminate_glass" | "lacquered", glassType: string, frameType = "45 MM") => ({ orderType: family === "sliding" ? "FTC Sliding" : "Profile Shutter", family, frameType, glassGroup, glassType });
   const plain = item("profile_shutter", "regular", "Black Tinted");
   assert.equal(deliveryDays([plain]), 3);
   assert.equal(deliveryDays([item("profile_shutter", "fluted", "Clear Fluted")]), 3);
@@ -93,4 +118,6 @@ test("delivery takes 3 working days for profile shutters with everyday glass, el
   assert.equal(deliveryDays([item("profile_shutter", "fluted", "Etched Design")]), 10);
   assert.equal(deliveryDays([item("sliding", "regular", "Black Tinted")]), 10);
   assert.equal(deliveryDays([plain, item("profile_shutter", "lacquered", "Lacquered")]), 10);
+  assert.equal(deliveryDays([item("profile_shutter", "regular", "Black Tinted", "20 MM")]), 3);
+  for (const slow of ["20 MM CNC", "50 MM Bella", "55 MM Leather", "25 MM Air Hinge (25 kg)", "Pasting"]) assert.equal(deliveryDays([plain, item("profile_shutter", "regular", "Black Tinted", slow)]), 10);
 });

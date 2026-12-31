@@ -24,7 +24,7 @@ The OMS was built before every question to the client was answered. Where an ans
 | Procurement hold | A flag on the order at any stage before dispatch. The stage stays the same; a held order can't move forward within production until it's released |
 | Stages per order or per item | Per order |
 | Editing | Details can change any time. Items and vendor only before production; the estimate is then recalculated |
-| Expected delivery | Unless set on the order (client request, Dec 2026, replacing the workbook's 2 days): 3 working days after the order date for profile shutters with everyday glass (tinted, clear, frosted, fluted, mirror). 7 to 10 for any sliding shutter or special glass (laminate glass, laminate insertion, lacquered, digital print, cane, etched, pattern), saved as the 10th day so an order isn't delayed while within the range. Sundays off, and the slowest item decides. Clearing the date on an existing order works it out again; changing its items alone doesn't |
+| Expected delivery | Unless set on the order (client request, Dec 2026, replacing the workbook's 2 days): 3 working days after the order date for 45 MM and 20 MM profile shutters with everyday glass (tinted, clear, frosted, fluted, mirror). 10 for every other profile, any sliding shutter (client's product pages, 31 Dec 2026) and special glass (laminate glass, laminate insertion, lacquered, digital print, cane, etched, pattern). Still to be confirmed: whether special glass on a 45 or 20 MM shutter takes 3. Sundays off, and the slowest item decides. Clearing the date on an existing order works it out again; changing its items alone doesn't |
 | Order code | `VW-YYMM-0001`, numbered per month |
 | City (client request, Dec 2026) | A dropdown in place of the free-text Location, still optional: Bangalore, Chennai, Tirupati, Hyderabad, Mumbai, Delhi. Older orders keep the location typed on them until a city is picked |
 | Category (client request, Dec 2026) | In Order details: an order type and the glass it uses, one or more, chosen from a dropdown. An order can have several. Items choose only from these. Saving is refused when a category has no glass, a category has no item, an item has no glass chosen, or a category's glass isn't used by any item. "No Glass" counts as a choice (user's choice). Nothing extra is stored: the categories are worked out from the items when an order is opened |
@@ -78,6 +78,27 @@ The full comparison is in [SHUTTER-ORDER-NOTES.md](SHUTTER-ORDER-NOTES.md).
 | Profile hinge Yes / No | Only for profile types named 20 mm, air or pin ("Air/Fin" read as air and pin hinges, from the stock list). Defaults to No |
 | Decorative glass | "Etched Design" and "Pattern Glass" added, priced at the fluted/mirror rate. A reference picture can be uploaded for etched, digital print and pattern glass (optional) |
 | Hinge holes | 2 to 6 |
+
+## What goes with each profile (client's product pages, 31 Dec 2026)
+
+The order form offers only these, and the API refuses anything else on a new order. An existing order keeps what it was saved with. The rules are in `packages/shared/src/domain.ts` (`PROFILE_RULES`) and go by the names in the catalogue.
+
+| Profile | Handles | Colours |
+| --- | --- | --- |
+| 45 MM | I, G | Black, Rose Gold, Brush Gold, Gold, Grey, CP Brush, Aluminum, Electro Champagne, Champion |
+| 20 MM | I | Black, Rose Gold, Brush Gold, Gold, Champion |
+| 20 MM CNC | CNC 200 and 1200, Hockey 200, D, Horizontal and Vertical Concealed | Black, Rose Gold, Brush Gold |
+| 50 MM Bella | Bella 200, 1200, 3000 | Black, Rose Gold, Brush Gold |
+| 25 MM Air Hinge (25 kg or 30 kg) | Air Hinge L 200, 1200 | Black, Rose Gold, Brush Gold |
+| 55 MM Leather | Butterfly, Rod, 7/L Type, Concealed | Grey, Brown, Teal Green |
+| FTC Sliding (no profile) | C, H, T | Black, Rose Gold, Brush Gold, Electro Champagne, Champion |
+
+| Question | Default used |
+| --- | --- |
+| Options the pages don't name | "No Handle", "No Profile Only Glass" and anything an admin adds go with every profile. A new handle with CNC, Bella, Leather or Air Hinge in its name goes only with that profile. The other sliding types have no limits |
+| 25 kg and 30 kg air hinge | Two profile types, so the weight shows on the job card |
+| CNC L type handle | The existing "CNC Handle 200MM" and "CNC Handle 1200MM". The page's longer length reads 1010 or 1200, so the longer Hockey handle isn't added until the client says which |
+| Waiting on the client | Pasting, Full leather and Pin hinge profiles (handles, some colours), Bella 50 or 55 mm, the sliding door type and divider, rates per profile |
 
 ## Pricing
 

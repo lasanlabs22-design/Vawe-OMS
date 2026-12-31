@@ -10,6 +10,7 @@ import {
   estimate,
   estimatePreviewSchema,
   frameTypeFor,
+  goesWith,
   glassProcurementNote,
   HINGE_POSITIONS,
   holdSchema,
@@ -559,6 +560,11 @@ function resolveItems(catalog: Catalog, items: OrderItemData[], allowInactive: S
     pick(catalog.handlePositions, it.handlePosition, "handle position", row);
     pick(ot.handleTypes, it.handleType, `handle type for ${ot.name}`, row);
     pick(catalog.dividers, it.divider, "divider", row);
+    // An existing order may keep a pair it was saved with.
+    const profile = { orderType: ot.name, family: ot.family, frameType };
+    for (const [kind, name, what] of [["colours", it.frameColour, "colour"], ["handles", it.handleType, "handle type"]] as const) {
+      if (!goesWith(profile, kind, name) && !allowInactive.has(`${frameType || ot.name}:${name}`)) fail(400, `Item ${row}: ${frameType || ot.name} doesn't come with ${name}. Choose another ${what}.`, { field: `items.${i}` });
+    }
 
     // Rules carried over from the workbook's validation.
     const pos = it.handlePosition.toLowerCase();
@@ -933,6 +939,8 @@ orderRoutes.patch("/orders/:id", edit, async (c) => {
       `handle position:${i.handlePosition}`,
       `handle type for ${i.orderType}:${i.handleType}`,
       `divider:${i.divider}`,
+      `${frameTypeFor(i.orderType, i.frameType) || i.orderType}:${i.frameColour}`,
+      `${frameTypeFor(i.orderType, i.frameType) || i.orderType}:${i.handleType}`,
       ...(i.sections ?? []).map((s) => `glass type:${s}`),
     ]),
   );

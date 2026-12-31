@@ -94,6 +94,31 @@ export function placeHinges(start: number | null, end: number | null, between: (
   return { points, between: gaps };
 }
 
+// What goes with each profile (client's "Product categories" pages, 31 Dec 2026), matched by the names in the
+// catalogue. "Champion" is the workbook's spelling of Champagne.
+const PROFILE_RULES: { profile: RegExp; handles: RegExp; colours: RegExp; quick?: true }[] = [
+  { profile: /^45\s*mm/i, handles: /^[ig] handle$/i, colours: /^(black|rose gold|brush gold|gold|grey|cp brush|alumini?um|electro champagne|champagne|champion)$/i, quick: true },
+  { profile: /^20\s*mm(?!.*cnc)/i, handles: /^i handle$/i, colours: /^(black|rose gold|brush gold|gold|champagne|champion)$/i, quick: true },
+  { profile: /cnc/i, handles: /cnc/i, colours: /^(black|rose gold|brush gold)$/i },
+  { profile: /bella/i, handles: /bella/i, colours: /^(black|rose gold|brush gold)$/i },
+  { profile: /air hinge/i, handles: /air hinge/i, colours: /^(black|rose gold|brush gold)$/i },
+  { profile: /^55\s*mm leather/i, handles: /leather/i, colours: /^(grey|brown|teal green)$/i },
+  // Wardrobe sliding. It has no profile, so it goes by its order type.
+  { profile: /\bftc sliding\b/i, handles: /^[cht] handle$/i, colours: /^(black|rose gold|brush gold|electro champagne|champagne|champion)$/i },
+];
+
+type Profiled = { orderType: string; family: OrderFamily; frameType: string };
+const profileRule = (i: Profiled) => {
+  const name = isFtcSliding(i.orderType) ? i.orderType : i.family === "profile_shutter" ? i.frameType.trim() : "";
+  return PROFILE_RULES.find((r) => r.profile.test(name));
+};
+
+/** Whether a handle type or colour is offered for an item's profile. One that no rule names (No Handle, or one an admin added) goes with every profile. */
+export function goesWith(item: Profiled, kind: "handles" | "colours", name: string): boolean {
+  const rule = profileRule(item);
+  return !rule || rule[kind].test(name.trim()) || !PROFILE_RULES.some((r) => r[kind].test(name.trim()));
+}
+
 /** Hinges are supplied only with 20 mm (and 20 mm CNC) profiles, and with air and pin hinge profiles. */
 export const profileHingeEligible = (frameType: string) => /^20\s*mm|air|pin/i.test(frameType.trim());
 
@@ -107,12 +132,12 @@ export const frameTypeFor = (orderType: string, frameType: string) => (isFtcSlid
 export const isDesignGlass = (glassType: string) => /etched|digital print|pattern/i.test(glassType);
 
 /**
- * Working days to deliver an order with no date set. Profile shutters with everyday glass take 3; sliding
- * shutters and special glass (laminate, lacquered, printed, cane, etched, pattern) take 7 to 10, counted
- * as 10. The slowest item decides.
+ * Working days to deliver an order with no date set. 45 mm and 20 mm profile shutters with everyday glass
+ * take 3. Other profiles, sliding shutters and special glass (laminate, lacquered, printed, cane, etched,
+ * pattern) take 10. The slowest item decides.
  */
-export function deliveryDays(items: { family: OrderFamily; glassGroup: GlassGroup; glassType: string }[]): 3 | 10 {
-  const quick = items.every((i) => i.family === "profile_shutter" && ["regular", "fluted", "none"].includes(i.glassGroup) && !isDesignGlass(i.glassType));
+export function deliveryDays(items: (Profiled & { glassGroup: GlassGroup; glassType: string })[]): 3 | 10 {
+  const quick = items.every((i) => i.family === "profile_shutter" && profileRule(i)?.quick && ["regular", "fluted", "none"].includes(i.glassGroup) && !isDesignGlass(i.glassType));
   return quick ? 3 : 10;
 }
 

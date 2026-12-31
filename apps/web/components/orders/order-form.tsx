@@ -11,6 +11,7 @@ import {
   HINGE_POSITIONS,
   isDesignGlass,
   frameTypeFor,
+  goesWith,
   isFtc,
   isFtcSliding,
   MAX_SECTIONS,
@@ -86,10 +87,25 @@ const NO_HINGES: HingeDraft = { start: "", end: "", between: [] };
 const SLIDING_DIVIDERS = ["Top Only", "Bottom Only", "Top and Bottom", "Double Center Line", "No Divider"];
 // A frame colour that means "no profile", so never a new item's first choice.
 const NO_PROFILE = "No Profile Only Glass";
+// Likewise, only used when someone picks it.
+const NO_HANDLE = "No Handle";
 /** The "Someone else" choice in the team member list. */
 const OTHER = "__other";
 
 const firstFrameType = (catalog: Catalog) => catalog.frameTypes.find((f) => f.isActive)?.name ?? "";
+
+/** The item's handle and colour, or the first ones that go with its profile when they don't. */
+function fitProfile(catalog: Catalog, it: Pick<ItemDraft, "orderType" | "frameType" | "frameColour" | "handleType">) {
+  const ot = catalog.orderTypes.find((o) => o.name === it.orderType);
+  if (!ot) return {};
+  const profile = { orderType: ot.name, family: ot.family, frameType: it.frameType };
+  const handles = ot.handleTypes.filter((h) => goesWith(profile, "handles", h.name));
+  const colours = catalog.frameColours.filter((f) => goesWith(profile, "colours", f.name));
+  return {
+    handleType: handles.some((h) => h.name === it.handleType) ? it.handleType : ((handles.find((h) => h.isActive && h.name !== NO_HANDLE) ?? handles.find((h) => h.isActive))?.name ?? ""),
+    frameColour: colours.some((f) => f.name === it.frameColour) ? it.frameColour : (colours.find((f) => f.isActive && f.name !== NO_PROFILE)?.name ?? ""),
+  };
+}
 
 function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): ItemDraft {
   const ot = catalog.orderTypes.find((o) => o.isActive)!;
@@ -124,7 +140,9 @@ function blankItem(catalog: Catalog, key: number, from?: Partial<ItemDraft>): It
     ...from,
     key,
   };
-  return { ...item, frameType: frameTypeFor(item.orderType, item.frameType) };
+  const frameType = frameTypeFor(item.orderType, item.frameType);
+  // A draft's or copied item's choices stay as they were; only a fresh item's are filled in.
+  return { ...item, frameType, ...(from ? {} : fitProfile(catalog, { ...item, frameType })) };
 }
 
 /** What the size dialog or the glass dialog is asking about. */
@@ -256,10 +274,10 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
         if (it.key !== key) return it;
         const next = { ...it, ...patch };
         const ot = typeOf(next.orderType);
-        // Handle types belong to the order type.
-        if (patch.orderType && ot && !ot.handleTypes.some((h) => h.name === next.handleType)) next.handleType = ot.handleTypes.find((h) => h.isActive)?.name ?? "";
         // FTC Sliding has no frame type; the others need one again.
         if (patch.orderType) next.frameType = frameTypeFor(next.orderType, next.frameType || firstFrameType(catalog));
+        // Handle types belong to the order type, and handles and colours to the profile.
+        if (patch.orderType || patch.frameType) Object.assign(next, fitProfile(catalog, next));
         // The workbook's rules, applied as you type.
         if (["top", "bottom"].includes(next.handlePosition.toLowerCase())) next.divider = "No Divider";
         if (ot?.family === "sliding" && !SLIDING_DIVIDERS.includes(next.divider)) next.divider = "No Divider";
@@ -458,8 +476,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
     }
   }
 
-  const days = deliveryDays(items.map((i) => ({ family: typeOf(i.orderType)?.family ?? "profile_shutter", glassGroup: glassOf(i.glassType)?.glassGroup ?? "regular", glassType: i.glassType })));
-  const deliveryHint = days === 3 ? "Blank: 3 working days after the order date" : "Blank: 10 working days after the order date (sliding shutters and special glass take 7 to 10)";
+  const days = deliveryDays(items.map((i) => ({ orderType: i.orderType, family: typeOf(i.orderType)?.family ?? "profile_shutter", frameType: i.frameType, glassGroup: glassOf(i.glassType)?.glassGroup ?? "regular", glassType: i.glassType })));
+  const deliveryHint = days === 3 ? "Blank: 3 working days after the order date" : "Blank: 10 working days after the order date (only 45 MM and 20 MM profile shutters with everyday glass take 3)";
   const shutters = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
   const sourceDetails = details.source ? SOURCE_DETAILS[details.source] : undefined;
   const itemError = (i: number) => (error?.field === `items.${i}` || error?.field?.startsWith(`items.${i}.`) ? error.message : null);
@@ -687,6 +705,8 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
           const handleLocksDivider = ["top", "bottom"].includes(it.handlePosition.toLowerCase());
           const dividers = catalog.dividers.filter((d) => (d.isActive || d.name === it.divider) && (!sliding || SLIDING_DIVIDERS.includes(d.name)));
           const opts = <T extends { name: string; isActive: boolean }>(list: T[], current: string) => list.filter((o) => o.isActive || o.name === current);
+          const fits = <T extends { name: string }>(kind: "handles" | "colours", list: T[], current: string) =>
+            ot ? list.filter((o) => o.name === current || goesWith({ orderType: ot.name, family: ot.family, frameType: it.frameType }, kind, o.name)) : list;
           const err = itemError(index);
           const usable = categories.find((c) => c.orderType === it.orderType)?.glass ?? [];
           const id = (k: string) => `${k}-${it.key}`;
@@ -750,7 +770,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                     </Field>
                     <Field label={sliding ? "Frame colour" : "Profile colour"} htmlFor={id("fc")}>
                       <Select id={id("fc")} value={it.frameColour} onChange={(e) => updateItem(it.key, { frameColour: e.target.value })}>
-                        {opts(catalog.frameColours, it.frameColour).map((o) => (
+                        {opts(fits("colours", catalog.frameColours, it.frameColour), it.frameColour).map((o) => (
                           <option key={o.id}>{o.name}</option>
                         ))}
                       </Select>
@@ -778,7 +798,7 @@ export function OrderForm({ catalog, vendors, staff, order, kept }: { catalog: C
                     </Field>
                     <Field label="Handle type" htmlFor={id("ht")}>
                       <Select id={id("ht")} value={it.handleType} onChange={(e) => updateItem(it.key, { handleType: e.target.value })}>
-                        {opts(ot?.handleTypes ?? [], it.handleType).map((o) => (
+                        {opts(fits("handles", ot?.handleTypes ?? [], it.handleType), it.handleType).map((o) => (
                           <option key={o.id}>{o.name}</option>
                         ))}
                       </Select>
