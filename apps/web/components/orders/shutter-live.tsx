@@ -32,6 +32,9 @@ const METALS: Record<string, Ramp> = {
   "cp brush": ["#7d868d", "#aab3ba", "#cdd4d9", "#eef2f4"],
   "electro champagne": ["#2e1f08", "#6a4b1a", "#9a7432", "#d9b878"],
   aluminum: ["#9aa2a8", "#c9d0d5", "#e4e9ed", "#f7f9fa"],
+  grey: ["#3f4246", "#6d7176", "#8f949a", "#c2c6ca"],
+  brown: ["#2e1c12", "#5b3a29", "#7d5540", "#b08a70"],
+  "teal green": ["#0d2f2e", "#1f5451", "#35736f", "#78aba6"],
 };
 const metal = (name: string): Ramp => METALS[name.trim().toLowerCase()] ?? METALS.aluminum!;
 const noProfile = (colour: string) => /no profile/i.test(colour);
@@ -240,6 +243,8 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
   const glass = glassOf(item.glassType);
   const inner: Rect = { x: t, y: t, width: Math.max(1, W - 2 * t), height: Math.max(1, H - 2 * t) };
   const leather = /leather/i.test(item.frameType) && !bare;
+  // Leather comes in grey, brown and teal green; older orders have it in metal colours, shown brown.
+  const hide = metal(/^(grey|brown|teal green)$/i.test(item.frameColour.trim()) ? item.frameColour : "brown")[1];
   const fx = `url(#${id}-f-x)`;
   const fy = `url(#${id}-f-y)`;
   const bar = 3; // the DWG's line width
@@ -291,7 +296,7 @@ function Door({ item, box, handle, holes, pxPt }: { item: LiveItem; box: DwgBox;
           <polygon points={`${W},0 ${W - t},${t} ${W - t},${H - t} ${W},${H}`} fill={fx} />
           {leather && (
             <g>
-              <path d={`M${t * 0.2} ${t * 0.2}H${W - t * 0.2}V${H - t * 0.2}H${t * 0.2}Z M${t * 0.8} ${t * 0.8}V${H - t * 0.8}H${W - t * 0.8}V${t * 0.8}Z`} fill="#5b3a29" fillRule="evenodd" />
+              <path d={`M${t * 0.2} ${t * 0.2}H${W - t * 0.2}V${H - t * 0.2}H${t * 0.2}Z M${t * 0.8} ${t * 0.8}V${H - t * 0.8}H${W - t * 0.8}V${t * 0.8}Z`} fill={hide} fillRule="evenodd" />
               <rect x={t / 2} y={t / 2} width={W - t} height={H - t} fill="none" stroke="#e8d2b0" strokeWidth={Math.max(0.3, px(0.6))} strokeDasharray={`${Math.max(1.2, px(1.5))} ${Math.max(0.8, px(1))}`} opacity={0.8} />
             </g>
           )}

@@ -10,11 +10,26 @@ import { appSettings, catalogOptions, inventoryItems, inventoryVariants, vendors
 
 // ---------- Catalogue: the DWG workbook's Mapping sheet ----------
 
+// From the client's "Product categories" page (31 Dec 2026); migration 0020 adds these, the air hinge
+// profiles and the leather colours to existing databases.
+const PROFILE_HANDLES = [
+  "CNC Hockey 200MM",
+  "CNC Horizontal Concealed",
+  "CNC Vertical Concealed",
+  "Bella 3000 MM",
+  "Leather Butterfly",
+  "Leather Rod",
+  "Leather 7/L Type",
+  "Leather Concealed",
+  "Air Hinge L 200MM",
+  "Air Hinge L 1200MM",
+];
+
 const ORDER_TYPES: { name: string; family: OrderFamily; handles: string[] }[] = [
   {
     name: "Profile Shutter",
     family: "profile_shutter",
-    handles: ["G Handle", "I Handle", "CNC Handle 200MM", "CNC Handle 1200MM", "No Handle", "Bella 200 MM", "Bella 1200 MM", "CNC D Handle"],
+    handles: ["G Handle", "I Handle", "CNC Handle 200MM", "CNC Handle 1200MM", "No Handle", "Bella 200 MM", "Bella 1200 MM", "CNC D Handle", ...PROFILE_HANDLES],
   },
   { name: "FTC Sliding", family: "sliding", handles: ["C Handle", "H Handle", "I Handle", "T Handle"] },
   { name: "Synchro Sliding (2 F + 2 S)", family: "sliding", handles: ["1 Handle", "2 Handle"] },
@@ -23,8 +38,8 @@ const ORDER_TYPES: { name: string; family: OrderFamily; handles: string[] }[] = 
   ...[1, 2, 3, 4, 5].map((n) => ({ name: `Telescopic Sliding (1 F + ${n} S)`, family: "sliding" as const, handles: ["1 Handle", "2 Handle"] })),
 ];
 
-const FRAME_TYPES = ["45 MM", "20 MM", "20 MM CNC", "50 MM Bella", "55 MM Leather", "FTC"];
-const FRAME_COLOURS = ["Black", "Brush Gold", "Rose Gold", "Gold", "Champion", "CP Brush", "Electro Champagne", "Aluminum", "No Profile Only Glass"];
+const FRAME_TYPES = ["45 MM", "20 MM", "20 MM CNC", "50 MM Bella", "55 MM Leather", "25 MM Air Hinge (25 kg)", "25 MM Air Hinge (30 kg)", "FTC"];
+const FRAME_COLOURS = ["Black", "Brush Gold", "Rose Gold", "Gold", "Champion", "CP Brush", "Electro Champagne", "Aluminum", "Grey", "Brown", "Teal Green", "No Profile Only Glass"];
 const GLASS_TYPES: [string, GlassGroup][] = [
   ["Black Tinted", "regular"],
   ["Brown Tinted", "regular"],
